@@ -108,7 +108,7 @@ BT combo）。厂商随附的内核 DTS 只覆盖有线/存储/5G 部分、未�
 
 vendor 说明「建议使用 qmodem」。qmodem **不在** ImmortalWrt 官方 feed 中，由 vendor 自备
 feed 装入其成品镜像。**现状（2026-10-16 起）**：已按 TDD §6 准入清单评估并收录进 thirdparty
-feed，且在设备预装层预装（`luci-app-qmodem-next` + Vendor QMI 驱动切换，见
+feed，且在设备预装层预装（`luci-app-quartzmodem` + Vendor QMI 驱动切换，见
 `preinstall.config` 与 `config/common.config` 的 `qmodem_INCLUDE_*`）；真机 5G 模组识别
 待复核。本节保留 vendor 建议的原始记录。
 

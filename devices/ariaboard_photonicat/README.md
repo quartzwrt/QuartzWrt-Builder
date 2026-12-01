@@ -87,7 +87,7 @@ profile 静默变化时直接报错。
 
 ### 5. 5G：qmodem
 
-按 FNet3399/H5000M 同款口径预装 `luci-app-qmodem-next`，由它带出
+按 FNet3399/H5000M 同款口径预装 `luci-app-quartzmodem`，由它带出
 `qmodem` / `qmodem-smsd` / `sms-forwarder-next`；驱动/支持项沿用公共层
 `config/common.config` 的 `qmodem_INCLUDE_*`（Vendor QMI + PCIe + MTK-T7XX +
 Qfirehose）。M.2 B-Key 为 USB 通道，qmodem 的 `qmodem_init` / `modem_scan`

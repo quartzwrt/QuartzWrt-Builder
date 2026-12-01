@@ -19,7 +19,7 @@ scripts/build-local.sh --device hiveton_h5000m
 
 - **完整 `quartz-defaults`**（openclash/bandix/主题/Dashboard/daemon/app-api 等）：
   由 `config/preinstall/features.config` 预装，设备层不裁剪。
-- **qmodem 5G 栈**：`luci-app-qmodem-next=y`，与 FNet3399 同款默认配置；
+- **qmodem 5G 栈**：`luci-app-quartzmodem=y`，与 FNet3399 同款默认配置；
   驱动沿用 `config/common.config` 的 Vendor QMI + PCIe + MTK-T7XX + Qfirehose。
 - **fancontrol**：预装并启用保守曲线（`start_temp=45` / `start_speed=64` /
   `full_speed_temp=80`），由 `files/.../99-fancontrol-h5000m` 写入。

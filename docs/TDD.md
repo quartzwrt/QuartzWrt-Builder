@@ -148,7 +148,7 @@ endef
 | 子菜单 | 内容 |
 | :-- | :-- |
 | `1. Base`（基础：系统/路由） | quartz-defaults、luci-theme-quartz、luci-app-quartz-config、luci-app-dashboard、quartz-daemon、quartz-app-api、quartz-runtime-resources、luci-app-tailscale、mosdns 套件、bandix 套件（含 quartz-bandix-bridge） |
-| `2. Advanced`（进阶：蜂窝/增值网络） | qmodem 主链（qmodem + luci-app-qmodem-next）、lucky、easytier、luci-app-ttl、Wi-Fi 驱动家族 meta（`quartz-wifi-{mt76,realtek,intel,qualcomm,aic8800}`）、可选包 `quartz-docker`（feed-only 单包编译，不进种子/镜像） |
+| `2. Advanced`（进阶：蜂窝/增值网络） | qmodem 主链（qmodem + luci-app-quartzmodem）、lucky、easytier、luci-app-ttl、Wi-Fi 驱动家族 meta（`quartz-wifi-{mt76,realtek,intel,qualcomm,aic8800}`）、可选包 `quartz-docker`（feed-only 单包编译，不进种子/镜像） |
 | `3. Device-Specific`（设备专属：LED/电池/风扇） | fancontrol + luci-app-fancontrol（设备层 pcat-mgr/battstatus 等仍由 `devices/` 承载） |
 
 机制：

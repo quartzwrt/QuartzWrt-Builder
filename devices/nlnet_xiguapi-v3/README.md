@@ -15,7 +15,7 @@ QuartzWrt 设备层。目标：`rockchip/armv8`，设备 ID `nlnet_xiguapi-v3`�
   - 1× M.2 E Key（PCIe WiFi + USB2 蓝牙，22×30）
 - 其他：USB-A 3.0 OTG、HDMI 2.0、TF、SIM
 - 屏幕：GC9307 SPI **172×320**（横屏 **320×172**，1.47"；FPC；v1.1 起启用）
-- 风扇：5V PWM（MX1.25 4pin；DTS 已带温控曲线，内核 thermal 自动调速）
+- 风扇：5V PWM（MX1.25 4pin；DTS 已带温控曲线，内核 thermal 自动调速；LuCI 风扇控制已预装，默认不启用）
 - 按键/LED：ADC 复位键；`blue:status`（sys）、`blue:wan`（net）；第三 LED 未映射
 - 调试串口：UART2，`1500000n8`
 
@@ -41,7 +41,7 @@ CONFIG_KERNEL_RELAY=y
 
 ### 2. 预装（设备专用层）
 
-- `luci-app-qmodem-next`：带出 qmodem / qmodem-smsd / sms-forwarder-next；
+- `luci-app-quartzmodem`：带出 qmodem / qmodem-smsd / sms-forwarder-next；
   驱动/支持项沿用 `config/common.config` 的 Vendor QMI + PCIe/MHI +
   MTK-T7XX + Qfirehose。USB M.2 B Key 与 mini-PCIe PCIe 适配器都覆盖。
 - `kmod-mt7915e` + `kmod-mt7915-firmware` + `kmod-mt7916-firmware`：
@@ -50,8 +50,11 @@ CONFIG_KERNEL_RELAY=y
   ath11k/ath12k、aic8800 等加装网卡驱动与固件；wpad-openssl /
   wifi-scripts / wireless-regdb；quartz-defaults、ttyd、btrfs 等。
 
-**不预装**：fancontrol（内核 thermal 已自动调速）、蓝牙（kmod-btusb/固件）、
-docker（软件源 `quartz-docker`）、usb-tether（软件源按需安装）。
+**不预装**：蓝牙（kmod-btusb/固件）、docker（软件源 `quartz-docker`）、
+usb-tether（软件源按需安装）。
+
+**风扇**：预装 `fancontrol` / `luci-app-fancontrol`（含中文 i18n），但包默认
+`enabled='0'`，不自动启动；默认仍由 DTS pwm-fan + thermal cooling-maps 调速。
 
 ### 2.1 小屏（WP-16，2026-11-23）
 
@@ -64,6 +67,15 @@ docker（软件源 `quartz-docker`）、usb-tether（软件源按需安装）。
 - **fbcon**：bootargs 去掉 `console=tty1`，避免内核日志画到小屏；串口控制台保留。
 - **校准**：`quartz-screen test` 显示 8 秒色条/灰阶/方向/屏参；方向不对改
   驱动 `set_var` 的 MADCTL 或 DTS `rotate`，颜色不对在 DTS 加 `bgr`。
+
+### 2.2 风扇（fancontrol，默认不启用）
+
+- 预装 `luci-app-fancontrol`（带出 `fancontrol`）+ `luci-i18n-fancontrol-zh-cn`。
+- ThirdParty 包默认 `/etc/config/fancontrol` 的 `enabled='0'`，init 直接返回；默认仍由
+  DTS `pwm-fan` + thermal `cooling-maps` 调速。设备层**不添加**自动启用 uci-defaults，
+  首次启动和 sysupgrade 后都不会自动启动 fancontrol。
+- 需要用户态曲线时在 LuCI「系统 → 风扇控制」手动启用；启用后 fancontrol 会与内核
+  thermal cooling-maps 抢 PWM，建议二选一（或先停用内核温控曲线）。
 
 ### 3. ttyd 登录加固
 
@@ -190,7 +202,8 @@ dmesg | grep -i "mt7915\|mt7921"     # 驱动/固件加载
 uci get ttyd.@ttyd[0].command        # /usr/bin/ttyd-login-check
 ```
 
-- 风扇：本机未装，跳过；DTS 温控曲线已启用（若装风扇，内核 thermal 自动调速）。
+- 风扇：DTS pwm-fan + thermal cooling-maps 默认调速；`hwmon2/pwm1` 可手动扫值测试 PWM。
+  预装 `luci-app-fancontrol` 默认不启用（enabled=0），需要用户态曲线时在 LuCI 风扇控制页手动开启。
 - 屏幕：`dmesg | grep -i gc9307` 应看到 fbtft probe；`ls -l /dev/fb0`；
   `cat /sys/class/graphics/fb0/name` = `fb_gc9307`；屏应显示概览页（暗色）。
   运行 `quartz-screen test` 可看 8 秒测试图案（方向/颜色/SPI 校准）。
@@ -209,8 +222,8 @@ uci get ttyd.@ttyd[0].command        # /usr/bin/ttyd-login-check
   MADCTL（当前 `MY|MX|MV|BGR` 0xE8）与 `ROW_OFFSET`（当前 34）。
 - 未预装蓝牙（按用户选择）；MT7922/MT7921 的 BT 需要 `kmod-btusb` +
   `mt7921bt-firmware`/`mt7922bt-firmware`。
-- 未预装 fancontrol；若后续要用户态曲线，需处理与内核 thermal cooling-maps
-  的抢占关系。
+- 已预装 fancontrol / luci-app-fancontrol，但默认不启用（`enabled=0`）；启用后会与内核
+  thermal cooling-maps 抢 PWM，建议二选一。
 - 6GHz 未作为默认：默认 `CN + 5GHz`；6GHz 需允许 6GHz 的国家（如 US）与
   6GHz 客户端，手动改 `country`/`band`。
 - 第三颗 LED 是 `blue:backlight`（屏幕背光 PWM），不作为状态灯；
