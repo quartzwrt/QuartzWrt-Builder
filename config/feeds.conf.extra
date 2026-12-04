@@ -19,7 +19,8 @@
 # 2026-11-22：thirdparty → 4012493（qmodem fork quartz3：MH5000-82M NCM 端口规则 include 数据接口 + log2sys debug；qmi_wwan_q MTU 修复回填）
 # 2026-11-27：thirdparty → 22dca66（WP-7 HomeBox 收录：homebox v0.2.0 预编译二进制〔x86_64/aarch64 musl，逐架构 SHA256〕+ luci-app-homebox〔op-packages 镜像；⚠ 上游无 LICENSE＝Proprietary，用户已接受〕；feed-only 清单补登）
 # 2026-12-01：quartz → 9963ed3（WP-18 luci-app-quartzmodem 0.2.0 + quartz-modem-api；替换 qmodem-next）
+# 2026-12-05：quartz → f4f5146（Phase 2 app-api r30：设备控制/诊断/无线扫描/进程/固件状态 + 0 基 SIM 槽位；含 WP-3 Dashboard 重构）
 # 2026-11-26：quartz → 8188eca88410320a46bc1d42e623af3c96f3262c（WP-14 dashboard 主题门控修复：procd 触发器 run_script 参数拆分，切主题后菜单缓存正确刷新；真机 vantage↔quartz 双向验证）
-src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^9963ed311e0d88ba67923fd084c22f5ea67c5010
+src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^f4f5146e46e49d2060f7ff3bb458a3be3df3d83f
 src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^22dca66ab2dc06053a3968dcf9e98cc7f570e94a
 src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^4028440184a936132af86376d3095dacdec10b1a
