@@ -63,7 +63,7 @@ usb-tether（软件源按需安装）。
   `rotate=270`（→ 320×172）。
 - **背光**：`blue:backlight`（PWM14）改为 `default-state="off"`，由
   `quartz-screen` 启动后点亮；`/etc/config/quartz-screen` 控制亮度/夜间。
-- **用户态**：预装 `quartz-screen` + `luci-app-quartz-screen`（系统 → 屏幕显示）。
+- **用户态**：预装 `quartz-screen-xgp` + `luci-app-quartz-screen-xgp`（西瓜皮 V3 专用；其他设备小屏另建 -<设备名> 包）（系统 → 屏幕显示）。
 - **fbcon**：bootargs 去掉 `console=tty1`，避免内核日志画到小屏；串口控制台保留。
 - **校准**：`quartz-screen test` 显示 8 秒色条/灰阶/方向/屏参；方向不对改
   驱动 `set_var` 的 MADCTL 或 DTS `rotate`，颜色不对在 DTS 加 `bgr`。
