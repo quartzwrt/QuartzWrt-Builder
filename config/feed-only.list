@@ -11,6 +11,10 @@ package/feeds/themes/7dollar
 package/feeds/themes/luci-theme-aurora
 package/feeds/themes/luci-app-aurora-config
 
+# ── quartz 核心可选包（WP-19；预装由 quartz-defaults 带入，feed-only 保证
+#    未选 quartz-defaults 的构建/架构也能从软件源安装）────────────────────────
+package/feeds/quartz/luci-app-quartz-update
+
 # ── thirdparty 按需安装包（WP-7；不预装）──────────────────────────────────────
 # 2026-11-27：补登此清单——此前这些包只靠本地构建树 bin/packages 的残留 apk 进入
 # 发布源，干净 CI 构建会缺失；显式登记后 feed 发布结果可复现。

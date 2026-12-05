@@ -281,9 +281,15 @@ jobs:
             echo "WARN: 未配置签名 Secrets——开发构建，基座将生成临时密钥（feed 不可发布）"
           fi
           # 构建标识：随镜像投放 /etc/quartz-build-id（OTA 清单以此判定版本新旧）
-          # + /etc/quartz-release 的 QUARTZ_DESCRIPTION（dashboard/App 显示版本串）
+          # + /etc/quartz-release 的 QUARTZ_DESCRIPTION（dashboard/App 显示版本串）。
+          # tag 构建必须用 tag 作 build id，与 release-local.sh 的 QUARTZ_BUILD_ID="$TAG"
+          # 口径一致；否则 GitHub Release 检测（LuCI/App）会把 tag 发布误判为开发构建。
           mkdir -p files/etc
-          BUILD_ID="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ -n "${GITHUB_REF_NAME:-}" ]; then
+            BUILD_ID="$GITHUB_REF_NAME"
+          else
+            BUILD_ID="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
+          fi
           printf '%s\n' "$BUILD_ID" > files/etc/quartz-build-id
           BRANCH="${{ steps.base.outputs.branch }}"
           printf "# 由构建生成（覆盖 quartz-defaults 兜底值）：QuartzWrt 发行版标识\nQUARTZ_DESCRIPTION='QuartzWrt %s (ImmortalWrt %s)'\n" \

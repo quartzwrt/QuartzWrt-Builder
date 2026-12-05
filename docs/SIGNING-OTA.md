@@ -529,6 +529,30 @@ docker-compose/luci-app-dockerman/luci-lib-docker）与可选包 `quartz-docker`
 
 **体积**：docker 栈 ~244MB（坑位 #14）改由用户按需安装，标准版镜像不再承担该体积。
 
+## 15. GitHub 更新检测与 LuCI 更新页（WP-19，2026-12-05）
+
+**目标**：让用户不用 SSH 就能看到 GitHub Release 与官方 OTA 源的状态，并一键触发
+**现有签名 OTA 通道**；不改变 WP-9/WP-15 的信任链。
+
+- **组件**：`QuartzWrt-Packages/luci/applications/luci-app-quartz-update`
+  - `/usr/libexec/quartz-update check|apply|status`（ACL 只暴露固定子命令）；
+  - LuCI 页 `系统 → QuartzWrt 更新`；配置在 `/etc/config/quartz` 的 `ota` 节；
+  - 预装：`quartz-defaults` DEPENDS + `feed-only.list`。
+- **检测**：`api.github.com/repos/quartzwrt/QuartzWrt-Builder/releases/latest`
+  （UA/Accept/X-GitHub-Api-Version），结果缓存 6h；GitHub 失败保留旧缓存并标记
+  `stale`。页面同时执行 `quartz-ota-update --check`（30s 看门狗）显示官方源是否可升级。
+- **版本口径**：`/etc/quartz-build-id` 与 tag 做 semver 比较；**发布构建与 CI tag
+  构建都必须把 tag 写入 build id**（`build-local.sh`/`release-local.sh` 与
+  `build.yml` 已对齐，`build.yml` 在 `GITHUB_REF_TYPE=tag` 时用 `GITHUB_REF_NAME`）。
+  非 semver（时间戳开发构建）只显示「开发构建」，不猜新旧。
+- **升级**：页面按钮只依赖官方 OTA 源的 `--check` 结果（退出码 10），后台调用
+  `quartz-ota-update --apply [--keep-config]`；进度写 `/tmp/quartz-update/status.json`
+  + `apply.log`，页面轮询。官方源未同步 GitHub Release 时明确提示 `no_update`，
+  不会误刷。默认保留配置，取消勾选才走 `sysupgrade -n`。
+- **GitHub 访问**：默认直连；UCI `quartz.ota.github_api` / `github_repo` /
+  `github_mirror` / `check_ttl` 可替换 API 与链接前缀。未认证 API 限额 60 次/小时/IP，
+  缓存与手动强制刷新用于控制消耗。
+
 ## 10. 开放事项
 
 - 阶段 1 已执行（2026-10-15 首次 NAS 上线；2026-10 已迁移 Cloudflare R2，见 §3.2）；R2 凭据在 `~/.config/quartzwrt/cloudflare.env`，CI 的 S3 Secrets 仅用于 CI 发布通道。
