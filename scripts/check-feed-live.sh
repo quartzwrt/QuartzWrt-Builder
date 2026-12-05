@@ -56,7 +56,8 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 fetch() { # fetch <URL> <输出文件> —— 打印 HTTP 码（不带 -f：HTTP 错误码照常打印）
   local code
-  code="$(curl -sS -o "$2" -w '%{http_code}' --max-time 60 "$1" 2>/dev/null)" || true
+  # R2/Cloudflare 对默认 curl UA 会返回 403 挑战；用 apk UA（真实消费者）取源。
+  code="$(curl -sS -A 'apk-tools/3.0.5' -o "$2" -w '%{http_code}' --max-time 60 "$1" 2>/dev/null)" || true
   echo "${code:-000}"
 }
 
@@ -102,7 +103,7 @@ for f in "${_feeds[@]}"; do
       /^    version: / && n && !v { v=$2 }
       n && v { print n, v; exit }') || true
     if [ -n "${name:-}" ] && [ -n "${ver:-}" ]; then
-      code="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 60 \
+      code="$(curl -fsS -A 'apk-tools/3.0.5' -o /dev/null -w '%{http_code}' --max-time 60 \
         "$BASE_URL/packages/$ARCH/$f/$name-$ver.apk" 2>/dev/null || echo 000)"
       [ "$code" = "200" ] && ok "$f 抽查包可取：$name-$ver.apk" \
                           || bad "$f 抽查包不可取（HTTP $code）：$name-$ver.apk"
