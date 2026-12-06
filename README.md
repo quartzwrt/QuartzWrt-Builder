@@ -1,149 +1,232 @@
-# QuartzWrt-Builder
+# QuartzWrt
 
-QuartzWrt 主构建仓库：ImmortalWrt 基座锁定、三 Feed 注入、固件构建与签名流水线。
+<p align="center">
+  <strong>基于 ImmortalWrt 的定制化路由系统</strong><br>
+  ImmortalWrt 25.12 基座 · Quiet Glass 界面 · Flutter App · 蜂窝 / 5G 模组管理
+</p>
 
-整体设计规范见 [docs/TDD.md](docs/TDD.md)。
+<p align="center">
+  <a href="https://github.com/quartzwrt/QuartzWrt-Builder/releases/latest"><img src="https://img.shields.io/github/v/release/quartzwrt/QuartzWrt-Builder?label=firmware&color=007AFF" alt="最新固件"></a>
+  <img src="https://img.shields.io/badge/base-ImmortalWrt%2025.12-6E6E73" alt="ImmortalWrt 25.12">
+  <img src="https://img.shields.io/badge/license-MIT-3DDC84" alt="MIT">
+</p>
 
-## 目录结构
+QuartzWrt 是以 ImmortalWrt 25.12 为只读基座的 OpenWrt 衍生发行版。定制内容通过 quartz、thirdparty、themes 三条 Feed 与设备适配层叠加，不修改上游源码；蜂窝 / 5G 管理以 qmodem 为基座扩展。
 
-| 路径 | 职责 |
+本仓库负责固件的构建、设备适配与发布。主题、Dashboard、daemon 与 app-api 在 [QuartzWrt-Packages](https://github.com/quartzwrt/QuartzWrt-Packages)，手机端在 [QuartzWrt-App](https://github.com/quartzwrt/QuartzWrt-App)，社区插件与第三方主题分别在 [QuartzWrt-ThirdParty](https://github.com/quartzwrt/QuartzWrt-ThirdParty) 与 [QuartzWrt-Themes](https://github.com/quartzwrt/QuartzWrt-Themes)。
+
+> 当前版本 **v0.2.6**，支持五个硬件目标，发布标准版（std）。Docker 以 `quartz-docker` 可选包提供，不再构建独立变体。
+
+<p align="center">
+  <img src="docs/images/readme/ui-dashboard-zh-dark.webp" width="840" alt="QuartzWrt 仪表盘（暗色）">
+</p>
+<p align="center"><sub>NLnet XiGuaPi V3 真机 · Quiet Glass 暗色 · 截图已脱敏</sub></p>
+
+## 主要定制内容
+
+### Quartz Web 界面
+
+- Quartz 主题在 LuCI 原生结构上重做布局、控件与响应式规则，提供浅色 / 暗色两套 CSS token；玻璃材质仅用于侧栏、顶栏、操作条与截图框，内容区保持实底。
+- `quartz-daemon` 聚合系统、网络、Docker、设备与蜂窝数据，Dashboard 通过一次快照请求渲染整页。
+- 系统、网络、蜂窝、Docker、Bandix 流量、服务与核心、在线设备集中呈现；卡片按实际安装情况显示。
+- 主题配置提供不透明度、模糊强度、默认外观与壁纸；移动端表格按行转为卡片。
+
+### Android App
+
+- 通过 mDNS 发现同网段路由器，使用 TOFU 证书指纹配对与独立令牌；令牌可在路由器上吊销。
+- 在手机上查看状态、修改路由器配置、管理应用与软件包；配置修改先列出将写入字段，90 秒未确认自动回滚。
+- 支持 Tailscale 远程访问；内嵌 tsnet 仍在实验中。
+
+### 蜂窝 / 5G 管理
+
+- 以 qmodem 为基座：模组信息、信号与小区、拨号、SIM / 短信、AT 调试、邻区、流量统计与重置计划。
+- 在 Erya FNet3399（RG520N-EU）、Hiveton H5000M 与 NLnet XiGuaPi V3（FM150-AE）上完成过蜂窝功能验证。
+
+### 签名软件源与 OTA
+
+- apk 索引使用 EC P-256 稳定密钥签名；OTA 清单使用 usign 签名并绑定镜像 sha256。
+- `quartz-ota-update` 可检查并应用更新；每个目标有自己的 OTA 清单，避免跨机型误升级。
+- 软件源地址：<https://sources.quartzwrt.org/quartz-feed>
+
+### 构建与发布
+
+- ImmortalWrt 作为只读基座，定制通过三条 Feed 与设备适配层叠加，不写回上游。
+- 基座版本与自有 Feed 锁定到 commit，构建可追踪；同名包扫描与 manifest 断言作为构建门禁。
+- 设备差异集中在 `devices/<设备名>/`，不改上游仓库。
+
+## 范围与边界
+
+- 支持的目标以 Releases 中列出的五个为准；其他硬件未做验证，不随本版本提供镜像。
+- 第三方插件与主题遵循各自许可证；不承诺所有插件与所有机型组合可用。
+- 内嵌 tsnet 为实验功能；常规远程访问依赖 Tailscale。
+- Docker 以 `quartz-docker` 可选包提供，不再单独发布 Docker 固件变体。
+
+## 下载与刷写
+
+前往 [Releases](https://github.com/quartzwrt/QuartzWrt-Builder/releases/latest) 下载最新固件。v0.2.6 发布标准版（std），Docker 通过 `quartz-docker` 包启用。
+
+| 设备 | 平台 | 下载文件 |
+| :--- | :--- | :--- |
+| Hiveton H5000M | `mediatek/filogic` | `immortalwrt-mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade.bin` |
+| Erya FNet3399 | `rockchip/armv8` | `immortalwrt-rockchip-armv8-erya_fnet-3399-squashfs-sysupgrade.img.gz` |
+| Ariaboard Photonicat | `rockchip/armv8` | `immortalwrt-rockchip-armv8-ariaboard_photonicat-squashfs-sysupgrade.img.gz` |
+| NLnet XiGuaPi V3 | `rockchip/armv8` | `immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz` |
+| x86_64 通用 | `x86/64` | `immortalwrt-x86-64-generic-squashfs-combined-efi.img.gz`<br>`immortalwrt-x86-64-generic-squashfs-combined.img.gz` |
+
+每个 Release 都附带 `.manifest`、`profiles.json`、`sha256sums`、`config.buildinfo`、`feeds.buildinfo` 与各目标 OTA 清单。下载后可校验：
+
+```sh
+sha256sum -c sha256sums
+```
+
+### 刷写说明
+
+- **升级已运行的 ImmortalWrt / QuartzWrt**：在 LuCI「系统 → 备份/升级」上传 sysupgrade 镜像。默认保留配置；需要恢复默认时选择不保留配置（或使用 `sysupgrade -n`）。
+- **H5000M**：刷入 `*-squashfs-sysupgrade.bin`。
+- **rockchip 目标**：刷入 `*-squashfs-sysupgrade.img.gz`。首次从原厂固件刷入，或设备分区特殊时，请先阅读对应设备说明。
+- **x86_64**：EFI 机器使用 `-combined-efi.img.gz`，传统 BIOS 使用 `-combined.img.gz`。写入磁盘会清空整块盘，请先确认目标设备。
+- 刷写期间不要断电。
+
+### 首次启动
+
+1. 电脑或手机连接路由器的 LAN 口或 Wi-Fi。
+2. 浏览器打开 `http://192.168.1.1`。
+3. 按 LuCI 提示设置 root 管理密码（App 配对也需要此密码）。
+4. 如需手机管理，安装 [QuartzWrt App](https://github.com/quartzwrt/QuartzWrt-App/releases/latest)，在同一局域网自动发现并配对。
+
+## 配合 App 使用
+
+QuartzWrt App 提供概览、路由器配置、应用与软件包管理、蜂窝 / 5G 以及远程访问。
+
+<p align="center">
+  <img src="docs/images/readme/app-overview-zh-dark.webp" width="240" alt="QuartzWrt App 概览">
+</p>
+<p align="center"><sub>App 概览 · Android 模拟器截图 · 数据已脱敏</sub></p>
+
+1. 在手机安装 [最新 APK](https://github.com/quartzwrt/QuartzWrt-App/releases/latest)。
+2. 手机连接路由器的 Wi-Fi，打开 App 等待自动发现。
+3. 输入路由器 root 密码完成配对。
+4. 需要远程管理时，在路由器启用 Tailscale，并在 App「设置 → 远程访问」中添加 tailnet 地址。
+
+> 局域网自动发现需要 QuartzWrt v0.2.6 或更新版本（app-api r30）。旧固件可在 App 中手动输入地址连接。
+
+## 软件源与 OTA
+
+固件已预置签名软件源，通常只需要：
+
+```sh
+apk update
+apk upgrade
+```
+
+手动添加时，将以下地址写入 `/etc/apk/repositories.d/quartz-feed.list`：
+
+```text
+https://sources.quartzwrt.org/quartz-feed/packages/<arch>/quartz
+https://sources.quartzwrt.org/quartz-feed/packages/<arch>/thirdparty
+https://sources.quartzwrt.org/quartz-feed/packages/<arch>/themes
+https://sources.quartzwrt.org/quartz-feed/targets/<board>/<subtarget>/packages
+```
+
+通过 SSH 检查并安装系统更新：
+
+```sh
+quartz-ota-update --check
+quartz-ota-update --apply
+```
+
+> 软件源与 OTA 通道只提供标准版；Docker 变体不再单独发布。
+
+## 更多截图
+
+| 仪表盘（浅色） | QuartzModem（暗色） |
+| :---: | :---: |
+| <img src="docs/images/readme/ui-dashboard-zh-light.webp" width="420" alt="QuartzWrt 仪表盘浅色"> | <img src="docs/images/readme/ui-qmodem-zh-dark.webp" width="420" alt="QuartzModem 5G 模组页"> |
+
+## 支持的设备
+
+| 设备 | 平台 | 硬件要点 | 验证情况 |
+| :--- | :--- | :--- | :--- |
+| **Ariaboard Photonicat** | `rockchip/armv8` | RK3568 · M.2 5G · 板载 WiFi · 电池管理 | 镜像构建、LuCI / Dashboard，适配完成 |
+| **Erya FNet3399** | `rockchip/armv8` | RK3399 · RG520N-EU · AP6236 · PWM 风扇 | 5G（RG520N-EU）、WiFi / 蓝牙、风扇温控 |
+| **Hiveton H5000M** | `mediatek/filogic` | MT7987A · WiFi 7（MT7992）· 2.5G 网口 · M.2 USB 5G | 5G、WiFi 7、风扇温控、2.5G 网口 |
+| **NLnet XiGuaPi V3** | `rockchip/armv8` | RK3568 · GC9307 小屏 · QCNFA765 · M.2 USB 5G | 小屏、5G（FM150-AE）、qmodem、Quiet Glass |
+| **x86_64 通用** | `x86/64` | 软路由、迷你主机或虚拟机 | 构建 + 基础功能 |
+
+设备细节与构建说明：
+
+- [Ariaboard Photonicat](devices/ariaboard_photonicat/README.md)
+- [Erya FNet3399](devices/erya_fnet-3399/README.md)
+- [Hiveton H5000M](devices/hiveton_h5000m/README.md)
+- [NLnet XiGuaPi V3](devices/nlnet_xiguapi-v3/README.md)
+
+## 相关仓库
+
+| 仓库 | 说明 |
 | :--- | :--- |
-| `config/base.env` | ImmortalWrt 基座锁定（分支 + 精确 commit） |
-| `config/feeds.conf.extra` | 三 Feed 定义（quartz/thirdparty/themes；CI 中**追加**到基座 `feeds.conf` 末尾，不替换） |
-| `config/feed-only.list` | feed-only 可选包清单（编入软件源、不进镜像：quartz-docker + 主题 feed 包） |
-| `config/seed.config` | `.config` 构建种子（x86_64 默认目标，最小集） |
-| `config/patches/` | 全局通用补丁层：路径镜像基座树（如 `target/linux/generic/pending-6.12/`），对所有目标/设备生效（x86_64、mediatek、rockchip、未来机型） |
-| `scripts/apply-common.sh` | 通用补丁层应用（build-local 与 CI 共用：`config/patches/` → 基座树，幂等，带过期清理） |
-| `devices/<设备名>/` | 设备适配层：基座补丁（`patches/`）+ 原样投放文件（`files/`）+ 设备种子（`seed.config`）+ 元数据（`device.env`）；当前含 `erya_fnet-3399`（RK3399）、`hiveton_h5000m`（MT7987A）、`ariaboard_photonicat`（RK3568，光影猫一代） |
-| `scripts/build-local.sh` | 本地全量构建脚本（复刻 CI 步骤，产物落本地目录，见 docs/TDD.md §7.4）；`--device <名>` 切换设备目标 |
-| `scripts/apply-device.sh` | 设备适配层应用（build-local 与 CI 共用：复位→打补丁→投放 files） |
-| `scripts/check-manifest.sh` | manifest 校验（build-local 与 CI 共用：公共断言 + 设备断言） |
-| `scripts/test-in-docker.sh` | 本地镜像 Docker 快速预览：导入 rootfs 起最小服务链，浏览器看真实 LuCI（主题/Dashboard 视觉验证用；不含内核/网络/防火墙——那些走 QEMU） |
-| `scripts/test-in-vm.sh` | QEMU/KVM 真启动测试：完整引导链（BIOS→GRUB→内核）、procd 首次启动、网络栈；交互串口 / `--detach` / `--stop`（2026-10-12 实测通过；x86 目标） |
-| `scripts/check-duplicate-packages.sh` | 三 Feed（quartz/thirdparty/themes）同名包 + 基座遮蔽扫描（CI 强制项） |
-| `scripts/gen-signing-key.sh` / `inject-signing-key.sh` / `verify-signing.sh` | WP-9 签名密钥：生成（一次性）/ 构建树注入（+密钥一致性校验）/ 构建后签名强校验（docs/SIGNING-OTA.md） |
-| `scripts/publish-feed.sh` | WP-9 发布：整理 feed 树 + 目标包 + 镜像 + 签名 OTA 清单（含同名旧版本清理与索引重签）；`--rsync` 直推 NAS 等静态托管 |
-| `scripts/check-feed-live.sh` | WP-9 发布后自检：托管根可达性 / 索引签名 key id / OTA 清单验签 / 抽查包可取（#41 阶段 1 翻转前置） |
-| `scripts/ota-drill.sh` | WP-9 端到端演练：独立 QEMU 实例上跑「包升级链路 + 固件 OTA 链路」（含异钥反例） |
-| `scripts/release-local.sh` | WP-9 发布：本地构建 → 签名校验（硬门禁）→ 打包 → `gh release create`（含多架构 feed 快照与 OTA 清单） |
-| `scripts/publish-feed-all.sh` | WP-9 多架构发布：按"架构:目标"对表发布全部 feed/目标包/镜像 + 生成软件源页面 + 一次 rsync |
-| `scripts/gen-feed-page.sh` | WP-9 软件源页面（仿 ImmortalWrt 下载页）：总览 / 包清单 / 镜像清单，纯静态自包含 |
-| `scripts/release-feed-repos.sh` | WP-9 三 Feed 仓库 Release：quartz/thirdparty/themes 各发多架构 feed 压缩包（供自建软件源）+ 公钥 |
-| `scripts/ssh-pass.py` | pty 驱动 ssh/rsync 密码认证（NAS 等无 key 远端发布用；密码仅走环境变量） |
-| `.github/workflows/build.yml` | GitHub Actions 全量构建流水线（仅手动触发；`device` 切换设备目标；`publish` 发布 feed/OTA） |
-| `.github/workflows/bump.yml` | 锁定自动检查（每周 + 手动）：基座/三 Feed 上游更新 → 开 bump PR；另附受控 Fork 上游发版观察 |
-| `docs/TDD.md` | 技术设计文档（唯一权威版本） |
-| `docs/SIGNING-OTA.md` | WP-9 设计与运行手册：签名体系、公钥预置、软件源发布（D10 阶段 1/2 与 #41 翻转条件）、OTA 原型、ASU 评估、Bump CI |
-| `dev/ota-drill/` | WP-9 演练证据（日志 / summary.json / PUBLISH.txt） |
+| [QuartzWrt-Builder](https://github.com/quartzwrt/QuartzWrt-Builder) | 固件构建、设备适配与发布 |
+| [QuartzWrt-Packages](https://github.com/quartzwrt/QuartzWrt-Packages) | 主题、Dashboard、daemon、app-api、QuartzModem |
+| [QuartzWrt-ThirdParty](https://github.com/quartzwrt/QuartzWrt-ThirdParty) | 社区插件收集、版本锁定与适配 |
+| [QuartzWrt-Themes](https://github.com/quartzwrt/QuartzWrt-Themes) | 第三方 LuCI 主题源 |
+| [QuartzWrt-App](https://github.com/quartzwrt/QuartzWrt-App) | Flutter 移动端：发现、配对、远程访问与全量管理 |
 
-## CI 构建（仅手动触发）
+官网：<https://quartzwrt.org> · 软件源页面：<https://sources.quartzwrt.org/quartz-feed/index.html>
 
-- **触发方式：仅手动 `workflow_dispatch`**，不随 push / PR 自动运行；日常构建验证走本地 `scripts/build-local.sh`（docs/TDD.md §7.4）。
-- 用途：发布前 / 基础设施重大变更后的干净环境权威验收。
-- 单次全量构建约 2–6 小时；GitHub Actions 默认磁盘不足，流水线已用 `maximize-build-space` 扩容。
-- 公开仓库免费额度无限；若仓库为私有，注意月度 CI 分钟数限制。
+## 开发与构建
 
-手动触发：
+<details>
+<summary><strong>展开：本地构建、CI 与目录结构</strong></summary>
 
-```bash
-gh workflow run build.yml
-```
+### 本地构建
 
-## 构建锁定状态（docs/TDD.md §4）
+需要 Linux 构建环境（WSL2 可用，项目需放在 Linux 文件系统，不要放在 `/mnt/c`）。首次全量构建约 45–90 分钟，取决于机器配置。
 
-- ✅ 基座锁定：`config/base.env`（ImmortalWrt 25.12 @ 3682a14d）。
-- ✅ 三 Feed 锁定：`config/feeds.conf.extra` 已从 `;main` 改为 commit SHA（quartz/thirdparty/themes）；升级时更新 SHA 并触发全量 CI 验证。
-- ✅ 第三方包校验和：`PKG_MIRROR_HASH` 已回填（thirdparty feed）。
-- ✅ apk 签名与 OTA（WP-9，2026-10-14）：稳定 EC 签名密钥（Secrets → 构建注入）+ 公钥随
-  `quartz-defaults` 预置 + 签名校验 + feed/OTA 发布管线 + 端到端演练（见 `docs/SIGNING-OTA.md`）。
-- ⏳ 待办：托管凭据（R2/S3 Secrets）与 `seed.config` 的 `CONFIG_QUARTZ_FEED_BASE_URL` 填写
-  （D10 阶段 1 翻转，条件见 `docs/SIGNING-OTA.md` §5）。
+```sh
+git clone https://github.com/quartzwrt/QuartzWrt-Builder.git
+cd QuartzWrt-Builder
 
-> 注意：`scripts/feeds` 的解析器只把 `#` 后跟至少一个字符的行当注释，**单独的 `#` 行会报语法错误**（见 `config/feeds.conf.extra` 中的说明）。
+# 默认 x86_64 目标
+scripts/build-local.sh
 
-## 签名与发布（WP-9，docs/SIGNING-OTA.md）
-
-```bash
-# ① 生成长期签名密钥（一次性；输出 ~/.quartz-signing，私钥不入 git）
-scripts/gen-signing-key.sh
-# ② 公钥入 Packages 仓库（quartz-defaults 预置）；私钥写入 GitHub Secrets（脚本会打印命令）
-
-# ③ 本地构建：注入密钥（QUARTZ_SIGNING_DIR）+ 构建标识 + 构建后签名校验（步骤 5c/10c 自动）
-QUARTZ_SIGNING_DIR=~/.quartz-signing scripts/build-local.sh
-
-# ④ 发布 feed + OTA 清单到目录（多架构 + 自动生成软件源页面）
-scripts/publish-feed-all.sh --base-dir ../build/immortalwrt --dest ../release-out/<tag>/feed
-#    当前线上源 = Cloudflare R2；用独立仓库 QuartzWrt-Web 上传：
-#    (cd ../QuartzWrt-Web && bash scripts/upload-feed.sh ../release-out/<tag>/feed)
-#    NAS 仅作备用/内网镜像时才用 --rsync（目标须为专用目录）：
-#    scripts/publish-feed.sh ... --rsync user@nas:/path/quartz-feed
-# ⑤ 发布后自检（R2：cd ../QuartzWrt-Web && bash scripts/verify.sh）
-scripts/check-feed-live.sh https://sources.quartzwrt.org/quartz-feed
-# ⑥ 端到端演练（独立 QEMU：包升级链路 + 固件 OTA 链路，含异钥反例）
-scripts/ota-drill.sh            # 证据落 ../vm/ota-drill/
-```
-
-# ⑥ 本地构建 → GitHub Release（发布路径；本地与 CI 同一把签名密钥，产物互认）
-QUARTZ_SIGNING_DIR=~/.quartz-signing scripts/release-local.sh --tag v0.1.0 --build
-#    资产：镜像/manifest/sha256sums/profiles.json/OTA 清单 + feed 快照 tar.gz；--dry-run 可先演练
-#    当前线上源（R2）：cd ../QuartzWrt-Web && bash scripts/upload-feed.sh ../release-out/<tag>/feed
-#    NAS 备用/内网镜像：... --publish-feed --rsync user@nas:/path/quartz-feed
-
-CI：`gh workflow run build.yml -f publish=yes`（需签名 Secrets；CI 的 `PUBLISH_S3_*` 仅用于 CI 发布通道，
-未配置时 feed 树随 artifact 留档）。**本地线上发布走 `QuartzWrt-Web/scripts/upload-feed.sh`（Cloudflare R2）。**
-锁定自动检查/开 PR：`.github/workflows/bump.yml`（每周一 + 手动）。
-本地与 CI 的一致性（签名/版本/可复现构建）见 `docs/SIGNING-OTA.md` §11。
-
-## 基座升级 / 追随新版
-
-修改 `config/base.env` 的 `BASE_BRANCH`/`BASE_COMMIT`：
-
-```bash
-git ls-remote https://github.com/immortalwrt/immortalwrt.git refs/heads/openwrt-25.12
-```
-
-改后手动触发一次全量 CI 验证（`gh workflow run build.yml`）。
-
-## 设备适配（devices/，docs/TDD.md §4.6）
-
-Builder 支持多目标构建：默认 x86_64，`devices/<设备名>/` 目录承载设备适配
-（对锁定基座的补丁 + 原样投放文件 + 设备 `.config` 种子 + 元数据）。
-
-```bash
-# 设备本地构建（产物落 artifacts-local/<设备名>/）
+# 设备目标
+scripts/build-local.sh --device hiveton_h5000m
 scripts/build-local.sh --device erya_fnet-3399
+scripts/build-local.sh --device nlnet_xiguapi-v3
+```
 
-# 设备 CI 构建（手动触发时填 device 输入）
+发布构建需要注入签名密钥：`QUARTZ_SIGNING_DIR=~/.quartz-signing scripts/build-local.sh`。构建依赖与 WSL 注意事项见 [TDD §7.4](docs/TDD.md)。
+
+### CI
+
+GitHub Actions 仅手动触发，用于发布前或基础设施变更后的干净环境验收：
+
+```sh
+gh workflow run build.yml -f device=hiveton_h5000m
 gh workflow run build.yml -f device=erya_fnet-3399
 ```
 
-原则：**不改基座仓库**——设备差异一律落 `devices/`（补丁基于锁定 commit，
-逐字节可复现；基座升级后需重验补丁）。x86_64 ↔ 设备目标切换由 `build-local.sh`
-自动 `make dirclean`（`.quartz-target` 戳记护栏）。新增设备照
-`devices/erya_fnet-3399/` 的目录结构（`device.env`/`seed.config`/`patches/`/`files/`）复制改造。
+### 目录结构
 
-## 本地构建（开发迭代）
+| 路径 | 职责 |
+| :--- | :--- |
+| `config/` | 基座锁定、三 Feed、构建种子与预装层 |
+| `devices/<设备名>/` | 设备适配：补丁、投放文件、设备种子与镜像断言 |
+| `scripts/` | 本地构建、设备适配、签名、发布与 OTA 演练 |
+| `docs/` | 技术设计（TDD）与签名 / OTA 运行手册 |
+| `.github/workflows/` | CI 构建与每周锁定检查 |
 
-- **全量本地构建**：`scripts/build-local.sh`（复刻 CI 步骤，见 docs/TDD.md §7.4），产物落在本地目录，用于快速迭代验证；正式产物仍以 CI 为准。
-- **镜像格式（2026-10-16 / 2026-11-21 用户指令）**：
-  - **只出 squashfs 镜像**（`config/common.config` 关闭 `CONFIG_TARGET_ROOTFS_EXT4FS`；ext4 系列不再生成；VM 预览台用 `*-squashfs-combined.img.gz`）。
-  - **只出标准版**：docker 不再作为构建变体（2026-11-21）。需要 docker 的设备在设备上
-    安装软件源可选包 `quartz-docker`（`meta/quartz-docker`：docker/dockerd/compose/
-    dockerman + nftables 后端配方，**不预装**）。产物落在 `artifacts-local[ /<设备>]`。
-  - **Docker 数据目录（H5000M / FNet3399，安装 `quartz-docker` 后）**：squashfs+overlay 根分区上，默认
-    `/opt/docker` 会触发 overlay-on-overlay（`docker run` 报 `invalid argument`）。
-    请在 LuCI → 服务 → Docker 重新选择数据目录到非 overlay 文件系统，或在
-    `/etc/docker/daemon.json` 设 `"storage-driver": "vfs"` 后重启 dockerd。
-- **单包快速验证**（几分钟级）：
+### 更多文档
 
-```bash
-git clone https://github.com/immortalwrt/immortalwrt.git --branch openwrt-25.12
-cd immortalwrt
-git checkout 3682a14dd5ec6382af65d7e72b5b415b5f3173a8
-cp feeds.conf.default feeds.conf
-cat /path/to/QuartzWrt-Builder/config/feeds.conf.extra >> feeds.conf
-./scripts/feeds update -a
-./scripts/feeds install -a
-# 验证某个包
-make package/feeds/thirdparty/luci-lib-docker/compile
-```
+- [技术设计文档（TDD）](docs/TDD.md)
+- [签名与 OTA 运行手册](docs/SIGNING-OTA.md)
+- [Flutter App 设计规范](https://github.com/quartzwrt/QuartzWrt-App/blob/main/docs/DESIGN.md)
+
+</details>
+
+## 致谢
+
+QuartzWrt 基于 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 与 [OpenWrt](https://openwrt.org/) 构建，与两个项目无隶属关系。第三方软件包遵循各自的许可证；主题包内的 MiSans 字体 © Xiaomi，遵循其自身许可。
+
+## 许可证
+
+本仓库以 MIT 许可证发布，详见 [LICENSE](LICENSE)。
