@@ -15,7 +15,7 @@ QuartzWrt 是以 ImmortalWrt 25.12 为只读基座的 OpenWrt 衍生发行版。
 
 本仓库负责固件的构建、设备适配与发布。主题、Dashboard、daemon 与 app-api 在 [QuartzWrt-Packages](https://github.com/quartzwrt/QuartzWrt-Packages)，手机端在 [QuartzWrt-App](https://github.com/quartzwrt/QuartzWrt-App)，社区插件与第三方主题分别在 [QuartzWrt-ThirdParty](https://github.com/quartzwrt/QuartzWrt-ThirdParty) 与 [QuartzWrt-Themes](https://github.com/quartzwrt/QuartzWrt-Themes)。
 
-> 当前版本 **v0.2.6**，支持五个硬件目标，发布标准版（std）。Docker 以 `quartz-docker` 可选包提供，不再构建独立变体。
+> 当前版本 **v0.2.7**，支持六个硬件目标，发布标准版（std）。Docker 以 `quartz-docker` 可选包提供，不再构建独立变体。
 
 <p align="center">
   <img src="docs/images/readme/ui-dashboard-zh-dark.webp" width="840" alt="QuartzWrt 仪表盘（暗色）">
@@ -40,7 +40,7 @@ QuartzWrt 是以 ImmortalWrt 25.12 为只读基座的 OpenWrt 衍生发行版。
 ### 蜂窝 / 5G 管理
 
 - 以 qmodem 为基座：模组信息、信号与小区、拨号、SIM / 短信、AT 调试、邻区、流量统计与重置计划。
-- 在 Erya FNet3399（RG520N-EU）、Hiveton H5000M 与 NLnet XiGuaPi V3（FM150-AE）上完成过蜂窝功能验证。
+- 在 Erya FNet3399（RG520N-EU）、Hiveton H5000M、NLnet XiGuaPi V3（FM150-AE）与 HINLINK OPC-H29K（FM350-GL）上完成过蜂窝功能验证。
 
 ### 签名软件源与 OTA
 
@@ -63,7 +63,7 @@ QuartzWrt 是以 ImmortalWrt 25.12 为只读基座的 OpenWrt 衍生发行版。
 
 ## 下载与刷写
 
-前往 [Releases](https://github.com/quartzwrt/QuartzWrt-Builder/releases/latest) 下载最新固件。v0.2.6 发布标准版（std），Docker 通过 `quartz-docker` 包启用。
+前往 [Releases](https://github.com/quartzwrt/QuartzWrt-Builder/releases/latest) 下载最新固件。v0.2.7 发布标准版（std），Docker 通过 `quartz-docker` 包启用。
 
 | 设备 | 平台 | 下载文件 |
 | :--- | :--- | :--- |
@@ -71,6 +71,7 @@ QuartzWrt 是以 ImmortalWrt 25.12 为只读基座的 OpenWrt 衍生发行版。
 | Erya FNet3399 | `rockchip/armv8` | `immortalwrt-rockchip-armv8-erya_fnet-3399-squashfs-sysupgrade.img.gz` |
 | Ariaboard Photonicat | `rockchip/armv8` | `immortalwrt-rockchip-armv8-ariaboard_photonicat-squashfs-sysupgrade.img.gz` |
 | NLnet XiGuaPi V3 | `rockchip/armv8` | `immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz` |
+| HINLINK OPC-H29K | `rockchip/armv8` | `immortalwrt-rockchip-armv8-hinlink_opc-h29k-squashfs-sysupgrade.img.gz` |
 | x86_64 通用 | `x86/64` | `immortalwrt-x86-64-generic-squashfs-combined-efi.img.gz`<br>`immortalwrt-x86-64-generic-squashfs-combined.img.gz` |
 
 每个 Release 都附带 `.manifest`、`profiles.json`、`sha256sums`、`config.buildinfo`、`feeds.buildinfo` 与各目标 OTA 清单。下载后可校验：
@@ -151,6 +152,7 @@ quartz-ota-update --apply
 | **Erya FNet3399** | `rockchip/armv8` | RK3399 · RG520N-EU · AP6236 · PWM 风扇 | 5G（RG520N-EU）、WiFi / 蓝牙、风扇温控 |
 | **Hiveton H5000M** | `mediatek/filogic` | MT7987A · WiFi 7（MT7992）· 2.5G 网口 · M.2 USB 5G | 5G、WiFi 7、风扇温控、2.5G 网口 |
 | **NLnet XiGuaPi V3** | `rockchip/armv8` | RK3568 · GC9307 小屏 · QCNFA765 · M.2 USB 5G | 小屏、5G（FM150-AE）、qmodem、Quiet Glass |
+| **HINLINK OPC-H29K** | `rockchip/armv8` | RK3528 · AIC8800 SDIO · M.2 USB3 5G · 8GB eMMC | 5G（FM350-GL）、AIC8800、USB3 冷启动修复 |
 | **x86_64 通用** | `x86/64` | 软路由、迷你主机或虚拟机 | 构建 + 基础功能 |
 
 设备细节与构建说明：
@@ -159,6 +161,7 @@ quartz-ota-update --apply
 - [Erya FNet3399](devices/erya_fnet-3399/README.md)
 - [Hiveton H5000M](devices/hiveton_h5000m/README.md)
 - [NLnet XiGuaPi V3](devices/nlnet_xiguapi-v3/README.md)
+- [HINLINK OPC-H29K](devices/hinlink_opc-h29k/README.md)
 
 ## 相关仓库
 

@@ -19,7 +19,7 @@ QuartzWrt 设备层。目标：`rockchip/armv8`，设备 ID `hinlink_opc-h29k`�
 ## 硬件概况（LEDE DTS + 同型社区资料核对）
 
 - SoC：Rockchip RK3528（4×Cortex-A53）
-- 内存/存储：4GB / 64GB eMMC（SDHCI HS200）+ microSD
+- 内存/存储：4GB / **8GB eMMC（真机实测；社区资料写 64GB 不实）**（SDHCI HS200）+ microSD
 - 有线：1× RTL8211F 千兆（GMAC1，RGMII-ID，reset GPIO4_C2）
 - WiFi：**AIC8800 SDIO**（SDIO0；WL_REG_ON GPIO1_A6、host-wake GPIO1_A7）
 - 蜂窝：M.2 5G 模组位（USB3 host + UART2），`red:4g` / `blue:5g` / `green:work` LED、
@@ -69,7 +69,7 @@ rockchip/armv8 + hinlink_opc-h29k
 KERNEL 32MiB / rootfs 1024MiB（1GiB）
 ```
 
-eMMC 64GB；rootfs 1GiB 已容纳完整 Quartz 预装（squashfs 本体约 53MiB），
+eMMC 8GB（实测）；rootfs 1GiB 已容纳完整 Quartz 预装（squashfs 本体约 53MiB），
 其余空间留给 overlay/按需安装（2026-12-09 用户拍板 1G）。
 
 ### 5. 预装（preinstall.config）
@@ -136,7 +136,11 @@ scripts/build-local.sh --device hinlink_opc-h29k
 
 构建侧验收（`scripts/check-manifest.sh`）：公共断言 + 本设备
 `DEVICE_MANIFEST_PACKAGES`（AIC8800 + WiFi 用户态 + qmodem 闭包）+ 镜像存在性
-（`*hinlink_opc-h29k*squashfs-sysupgrade.img.gz`）。真机刷写与首启由设备侧流程完成。
+（`*hinlink_opc-h29k*squashfs-sysupgrade.img.gz`）。
+
+真机验收（2026-12-09）：板名 `hinlink,opc-h29k`、1GiB rootfs、AIC8800 AP、
+M.2 FM350-GL USB3 5000M（冷启动复位钩子生效）、邻区扫描、5G SA n78 拨号与联网
+全部通过；关机断电冷启动复验通过。
 
 ### 初次刷写
 

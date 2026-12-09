@@ -307,6 +307,13 @@ config/patches/target/linux/generic/pending-6.12/999-xxx.patch
         Dashboard/App 电池卡；标准版固件。镜像匹配式
         `*ariaboard_photonicat*squashfs-sysupgrade.img.gz`。设备细节见
         `devices/ariaboard_photonicat/README.md`。
+    *   `nlnet_xiguapi-v3`（NLnet XiGuaPi V3 / NL68K，RK3568，rockchip/armv8）。基座原生支持；
+        GC9307 172×320 小屏（fbtft + `quartz-screen-xgp`）、MT7915/16 与 QCNFA765 无线、
+        M.2 USB 5G；qmodem 5G 栈预装。设备细节见 `devices/nlnet_xiguapi-v3/README.md`。
+    *   `hinlink_opc-h29k`（HINLINK OPC-H29K，RK3528，rockchip/armv8；设备树来自主线 LEDE，
+        U-Boot 用基座自带 `generic-rk3528`）。AIC8800 SDIO WiFi、RTL8211F 千兆、
+        M.2 USB3 5G；`78-h29k-modem-usb3` 冷启动复位钩子；8GB eMMC / rootfs 1GiB。
+        设备细节见 `devices/hinlink_opc-h29k/README.md`。
 
 ### 4.7 受控 Fork 规范（2026-10-14 立，用户拍板）
 
