@@ -1,0 +1,45 @@
+#!/bin/sh /etc/rc.common
+# HINLINK OPC-H29K: M.2 5G 模组冷启动 USB3 竞态修复
+#
+# 模组（FM350-GL）由常电供电，冷启动时先于 SoC 的 USB3 PHY 就绪就开始 USB 枚举，
+# 只能以 High Speed(480M) 连接；rfkill-modem（DTS reset-gpios = GPIO4_B4）在
+# xHCI SuperSpeed 就绪后脉冲一次，模组重新枚举为 SuperSpeed(5G)。
+# 本脚本 START=78，先于 qmodem_init(80)/qmodem_network(99)，qmodem 随后扫描拨号。
+START=78
+STOP=13
+
+# 查找 FM350-GL（VID:PID = 0e8d:7127）并打印其 speed（未插入则为空）
+modem_speed() {
+	for d in /sys/bus/usb/devices/*; do
+		[ -r "$d/idVendor" ] || continue
+		[ "$(cat "$d/idVendor" 2>/dev/null)" = "0e8d" ] || continue
+		[ "$(cat "$d/idProduct" 2>/dev/null)" = "7127" ] || continue
+		cat "$d/speed" 2>/dev/null
+		return
+	done
+}
+
+start() {
+	# 已以 SuperSpeed 枚举则跳过
+	[ "$(modem_speed)" = "5000" ] && return 0
+
+	for r in /sys/class/rfkill/rfkill*; do
+		[ "$(cat "$r/name" 2>/dev/null)" = "rfkill-modem" ] || continue
+		logger -t h29k-usb3 "modem reset pulse (USB2 -> SuperSpeed)"
+		echo 1 > "$r/soft" 2>/dev/null
+		sleep 2
+		echo 0 > "$r/soft" 2>/dev/null
+		# 等 SS 重新枚举（最多 60s）；qmodem 有 hotplug 兜底，超时不阻塞后续启动
+		i=0
+		while [ $i -lt 60 ]; do
+			[ "$(modem_speed)" = "5000" ] && {
+				logger -t h29k-usb3 "modem enumerated at SuperSpeed"
+				return 0
+			}
+			sleep 1
+			i=$((i + 1))
+		done
+		logger -t h29k-usb3 "modem did not reach SuperSpeed (timeout)"
+		return 0
+	done
+}

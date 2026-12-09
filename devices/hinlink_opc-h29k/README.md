@@ -105,7 +105,17 @@ USB3 SuperSpeed PHY（`combphy`）没挂到 DWC3 上。设备层 DTS 已按 LEDE
 ```
 
 基座内核 `CONFIG_PHY_ROCKCHIP_NANENG_COMBO_PHY=y`、`CONFIG_USB_DWC3=y` 均已内建。
-刷入含此修复的镜像后，M.2 模组应重新枚举在 5000M（`lsusb -t` 查看）。
+
+**冷启动竞态（2026-12-09 真机验收发现）**：模组由常电供电，冷启动时先于 SoC 的
+USB3 PHY 就绪即开始枚举，只会以 480M 连接；刷入后必须复位一次模组才会重新以
+5000M 枚举。设备层因此增加 `/etc/init.d/78-h29k-modem-usb3`（START=78，先于
+qmodem_init=80）：若 FM350-GL（0e8d:7127）未在 SuperSpeed，则脉冲
+`rfkill-modem`（DTS reset-gpios）复位并等待其 5G 重新枚举，随后由 qmodem 扫描拨号。
+真机验证：复位后 `lsusb -t` 为 5000M、`AT+CGPADDR` 拨号正常、下行吞吐正常。
+
+**APN**：qmodem 的 APN 为空时 `AT+CGACT=1,0` 返回 ERROR（PDP 无法激活、无法上网）。
+首次使用需在 LuCI「QuartzModem」或 qmodem 设置里填写运营商 APN（测试卡为联通
+46001，APN=`3gnet`）；0.2.2 的 APN 推荐可辅助选择。APN 属于设备配置，不写死进镜像。
 
 ## 未启用 / 后续
 
