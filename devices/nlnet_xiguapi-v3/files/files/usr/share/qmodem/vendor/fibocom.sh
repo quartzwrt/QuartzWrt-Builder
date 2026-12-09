@@ -25,6 +25,22 @@ fibocom_is_uint()
     esac
 }
 
+# +GTCCINFO neighbours arrive zero-padded ("036"), and POSIX shell
+# arithmetic treats a leading 0 as octal. Normalize to decimal before
+# passing the value to get_rsrp/get_rsrq/get_rxlev.
+fibocom_trim_leading_zeros()
+{
+    local value=$(echo "$1" | tr -d '\r" ')
+
+    fibocom_is_uint "$value" || {
+        echo "$1"
+        return
+    }
+    value=$(echo "$value" | sed 's/^0*//')
+    [ -z "$value" ] && value="0"
+    echo "$value"
+}
+
 fibocom_uses_empty_gtact_fields()
 {
     local model="${QMODEM_TESTCASE_MODEL:-}"
@@ -37,6 +53,35 @@ fibocom_uses_empty_gtact_fields()
     esac
 }
 
+fibocom_is_fm150()
+{
+    local model="${QMODEM_TESTCASE_MODEL:-}"
+
+    [ -z "$model" ] && model=$(uci -q get "qmodem.${config_section}.name" 2>/dev/null)
+    case "$(echo "$model" | tr '[:upper:]' '[:lower:]')" in
+        fm150|fm150-*) return 0 ;;
+    esac
+    return 1
+}
+
+# FM350 family (fm350-gl / fm350-gl-00 / fm350r-gl / rw350r-gl) is the
+# MediaTek-based Fibocom line. Its AT surface differs from the Qualcomm
+# FM150/FM160 in three places this script cares about:
+#   - NR SS-SINR is reported directly in dB (not 0.5 dB steps - 23.5),
+#   - cell lock uses AT+EMMCHLCK instead of AT+GTCELLLOCK,
+#   - +GTCCINFO may omit <band> in SA mode.
+fibocom_is_fm350()
+{
+    local model="${QMODEM_TESTCASE_MODEL:-}"
+
+    [ "$platform" = "mediatek" ] && return 0
+    [ -z "$model" ] && model=$(uci -q get "qmodem.${config_section}.name" 2>/dev/null)
+    case "$(echo "$model" | tr '[:upper:]' '[:lower:]')" in
+        fm350|fm350-*|fm350r-*|rw350r-*) return 0 ;;
+    esac
+    return 1
+}
+
 fibocom_hex_to_dec()
 {
     local value=$(echo "$1" | tr -d '\r" ')
@@ -47,6 +92,16 @@ fibocom_hex_to_dec()
         0x*|0X*)
             value="${value#0x}"
             value="${value#0X}"
+            ;;
+        *[A-Fa-f]*)
+            # Bare hex field (Fibocom prints TAC / cell id in hex).
+            ;;
+        *)
+            # All-decimal field (ARFCN, PCI, band width): do NOT parse it
+            # as hex. +GTCCINFO prints ARFCN 620640 and PCI 900 as decimal;
+            # 0x620640 would be 6424128 and 0x900 would be 2304.
+            fibocom_trim_leading_zeros "$value"
+            return
             ;;
     esac
 
@@ -227,6 +282,7 @@ fibocom_gtact_parse_current_bands()
     first=$(echo "$band_params" | cut -d',' -f1 | tr -d ' ')
     second=$(echo "$band_params" | cut -d',' -f2 | tr -d ' ')
     third=$(echo "$band_params" | cut -d',' -f3 | tr -d ' ')
+    GTACT_PARAM1="$first"
     GTACT_PARAM2="$second"
     GTACT_PARAM3="$third"
     rest=$(echo "$band_params" | cut -d',' -f4- | tr -d '\r')
@@ -341,6 +397,11 @@ fibocom_gtact_params()
 
     if [ -z "$bands_str" ]; then
         echo "${network_prefer_num}"
+    elif fibocom_is_fm350; then
+        # FM350 rejects the empty middle fields in AT+GTACT=14,,,<list>
+        # (ERROR); it expects the explicit 6,3 pair, e.g.
+        # AT+GTACT=14,6,3,5041 or AT+GTACT=20,6,3,5078.
+        echo "${network_prefer_num},6,3,$bands_str"
     elif [ "$rat_count" -gt 1 ]; then
         echo "${network_prefer_num},${GTACT_PARAM2:-6},${GTACT_PARAM3:-3},$bands_str"
     else
@@ -352,12 +413,58 @@ fibocom_gtact_lock_params()
 {
     local network_prefer_num bands_str
 
+    # FM150 (manual §9.1.13): a set command that mixes UMTS bands with the
+    # NR/LTE list is rejected. Send only the selected RAT's band codes; the
+    # modem preserves the other RATs' configuration (Note 6).
+    if fibocom_is_fm150; then
+        # Empty selection means "all bands": band 0 = automatic per manual.
+        case "$band_class" in
+            NR|NR_NSA)
+                [ -z "$nr_bands" ] && nr_bands="0"
+                bands_str="$nr_bands"
+                ;;
+            LTE)
+                # GTACT cannot mix UMTS with NR/LTE, and a bare LTE list can
+                # reset NR to all bands; include the current NR list.
+                [ -z "$lte_bands" ] && lte_bands="0"
+                [ -z "$nr_bands" ] && nr_bands="0"
+                bands_str=$(fibocom_normalize_band_list "$lte_bands,$nr_bands")
+                ;;
+            UMTS)
+                [ -z "$umts_bands" ] && umts_bands="0"
+                bands_str="$umts_bands"
+                ;;
+            *)
+                bands_str=""
+                ;;
+        esac
+        if [ -n "$bands_str" ]; then
+            echo "${GTACT_PARAM1:-20},${GTACT_PARAM2:-6},${GTACT_PARAM3:-3},$bands_str"
+            return
+        fi
+    fi
+
     if [ "$platform" = "mediatek" ] && { [ "$band_class" = "LTE" ] || [ "$band_class" = "NR" ]; }; then
         umts_bands=""
-        [ -n "$lte_bands" ] || lte_bands="$ALL_LTE_CODES"
-        [ -n "$nr_bands" ] || nr_bands="$ALL_NR_CODES"
-        bands_str=$(fibocom_normalize_band_list "$lte_bands,$nr_bands")
-        echo "17,6,6,$bands_str"
+        if [ "$band_class" = "NR" ]; then
+            # Manual Note 5: changing one RAT's bands does not touch the
+            # other RAT. Preserve the current RAT preference so locking NR
+            # bands on a 5G-only module does not enable LTE+NR (the old
+            # hardcoded 17 did exactly that).
+            prefer=${GTACT_PARAM1:-17}
+            case "$prefer" in
+                "14"|"16"|"17"|"20") ;;
+                *) prefer=17 ;;
+            esac
+            [ -n "$nr_bands" ] || nr_bands="$ALL_NR_CODES"
+            bands_str=$(fibocom_normalize_band_list "$nr_bands")
+        else
+            prefer=17
+            [ -n "$lte_bands" ] || lte_bands="$ALL_LTE_CODES"
+            [ -n "$nr_bands" ] || nr_bands="$ALL_NR_CODES"
+            bands_str=$(fibocom_normalize_band_list "$lte_bands,$nr_bands")
+        fi
+        echo "$prefer,6,6,$bands_str"
         return
     fi
 
@@ -757,6 +864,24 @@ get_voltage()
     add_plain_info_entry "voltage" "$voltage" "Voltage"
 }
 
+# Convert the MediaTek +GTSENRDTEMP millidegree value (31070 = 31.07 C)
+# to a display value. Plain-degree values from other commands pass through.
+# The old ${response:0:2} truncation showed 9500 as 95 C.
+fibocom_temp_from_millideg()
+{
+    local value=$(echo "$1" | tr -d '\r" ')
+
+    fibocom_is_uint "$value" || {
+        echo "$value"
+        return
+    }
+    if [ "$value" -ge 100 ]; then
+        awk "BEGIN{printf \"%.1f\", $value/1000}"
+    else
+        echo "$value"
+    fi
+}
+
 #获取温度
 # $1:AT串口
 get_temperature()
@@ -764,16 +889,18 @@ get_temperature()
     #Temperature（温度）
     response=$(cmd_mtsm_1_6 "$at_port" | grep "+MTSM: " | sed 's/+MTSM: //g' | sed 's/\r//g')
 
-    [ -z "$response" ] && {
-        #Fx160及以后型号
-	    response=$(cmd_gtladc "$at_port" | grep "cpu" | awk -F' ' '{print $2}' | sed 's/\r//g')
+    if [ -n "$response" ]; then
         response="${response:0:2}"
-    }
+    else
+        #Fx160及以后型号
+        response=$(cmd_gtladc "$at_port" | grep "cpu" | awk -F' ' '{print $2}' | sed 's/\r//g')
+        response="${response:0:2}"
+    fi
 
     [ -z "$response" ] && {
         #联发科平台
         response=$(cmd_gtsenrdtemp "$at_port" | grep "+GTSENRDTEMP: " | awk -F',' '{print $2}' | sed 's/\r//g')
-        response="${response:0:2}"
+        response=$(fibocom_temp_from_millideg "$response")
     }
     
     [ -z "$response" ] && {
@@ -817,6 +944,46 @@ base_info()
 # $1:SIM卡状态标志
 
 
+# Some FM350 firmware returns the operator name as UTF-16BE hex in +COPS
+# (e.g. 4E2D56FD8054901A = 中国联通). Decode BMP code points to UTF-8 bytes
+# with octal printf escapes (busybox ash and dash both support \ddd).
+fibocom_decode_cops_name()
+{
+    local name=$(echo "$1" | tr -d '\r" ')
+    local len=${#name}
+    local i=1 chunk cp b1 b2 b3 out=
+
+    [ -n "$name" ] || return
+    case "$name" in
+        *[!0-9A-Fa-f]*) echo "$1"; return ;;
+        *[A-Fa-f]*) ;;
+        *) echo "$1"; return ;;
+    esac
+    [ $((len % 4)) -eq 0 ] && [ "$len" -ge 8 ] || {
+        echo "$1"
+        return
+    }
+
+    while [ "$i" -le "$len" ]; do
+        chunk=$(printf '%s' "$name" | cut -c "$i-$((i + 3))")
+        cp=$((0x$chunk))
+        if [ "$cp" -lt 128 ]; then
+            out="$out$(printf '\\%03o' "$cp")"
+        elif [ "$cp" -lt 2048 ]; then
+            b1=$((0xC0 | (cp >> 6)))
+            b2=$((0x80 | (cp & 0x3F)))
+            out="$out$(printf '\\%03o\\%03o' "$b1" "$b2")"
+        else
+            b1=$((0xE0 | (cp >> 12)))
+            b2=$((0x80 | ((cp >> 6) & 0x3F)))
+            b3=$((0x80 | (cp & 0x3F)))
+            out="$out$(printf '\\%03o\\%03o\\%03o' "$b1" "$b2" "$b3")"
+        fi
+        i=$((i + 4))
+    done
+    printf "$out"
+}
+
 fibocom_get_carrier()
 {
     local carrier plmn
@@ -830,6 +997,7 @@ fibocom_get_carrier()
         ""|generic|unknown) carrier="" ;;
     esac
     [ -n "$carrier" ] || carrier=$(cmd_cops_query "$at_port" | tr -d '\r' | awk -F'"' '/^[+]COPS:/ {print $2; exit}')
+    carrier=$(fibocom_decode_cops_name "$carrier")
     # 部分固件/网络在名称格式下返回 "????"，回退到数字 PLMN
     case "$carrier" in
         ""|"????")
@@ -1248,19 +1416,66 @@ get_neighborcell()
         case $line in
             "1,9"*|"2,9"*)
                 m_debug "NR line:$line"
+                band=""
+                bandwidth=""
+                ss_sinr=""
+                rxlev=""
+                ss_rsrp=""
+                ss_rsrq=""
+                is_service=$(echo "$line" | awk -F',' '{print $1}')
                 tac=$(echo "$line" | awk -F',' '{print $5}')
                 cellid=$(echo "$line" | awk -F',' '{print $6}')
                 arfcn=$(echo "$line" | awk -F',' '{print $7}')
                 pci=$(echo "$line" | awk -F',' '{print $8}')
-                band_num=$(echo "$line" | awk -F',' '{print $9}')
-                ss_sinr=$(echo "$line" | awk -F',' '{print $10}')
-                rxlev=$(echo "$line" | awk -F',' '{print $11}')
-                ss_rsrp=$(echo "$line" | awk -F',' '{print $12}')
+                if [ "$is_service" = "1" ]; then
+                    # NR service cell: band, bandwidth, ss-sinr, rxlev, ss-rsrp, ss-rsrq
+                    band_num=$(echo "$line" | awk -F',' '{print $9}')
+                    bandwidth_num=$(echo "$line" | awk -F',' '{print $10}')
+                    ss_sinr_num=$(echo "$line" | awk -F',' '{print $11}')
+                    rxlev_num=$(echo "$line" | awk -F',' '{print $12}')
+                    ss_rsrp_num=$(echo "$line" | awk -F',' '{print $13}')
+                    ss_rsrq_num=$(echo "$line" | awk -F',' '{print $14}' | sed 's/\r//g')
+                else
+                    # NR neighbor cell: ss-sinr, rxlev, ss-rsrp, ss-rsrq (no band/bandwidth)
+                    band_num=""
+                    bandwidth_num=""
+                    ss_sinr_num=$(echo "$line" | awk -F',' '{print $9}')
+                    rxlev_num=$(echo "$line" | awk -F',' '{print $10}')
+                    ss_rsrp_num=$(echo "$line" | awk -F',' '{print $11}')
+                    ss_rsrq_num=$(echo "$line" | awk -F',' '{print $12}' | sed 's/\r//g')
+                fi
                 tac=$(fibocom_hex_to_dec "$tac")
                 cellid=$(fibocom_hex_to_dec "$cellid")
                 arfcn=$(fibocom_hex_to_dec "$arfcn")
                 pci=$(fibocom_hex_to_dec "$pci")
                 band=$(get_band "NR" "$band_num")
+                [ -z "$band" ] && [ -n "$arfcn" ] && band=$(fibocom_nr_band_from_arfcn "$arfcn")
+                [ -n "$bandwidth_num" ] && bandwidth=$(get_bandwidth "NR" "$bandwidth_num")
+                ss_sinr_num=$(fibocom_trim_leading_zeros "$ss_sinr_num")
+                rxlev_num=$(fibocom_trim_leading_zeros "$rxlev_num")
+                ss_rsrp_num=$(fibocom_trim_leading_zeros "$ss_rsrp_num")
+                ss_rsrq_num=$(fibocom_trim_leading_zeros "$ss_rsrq_num")
+                if [ -n "$ss_sinr_num" ] && fibocom_is_uint "$ss_sinr_num"; then
+                    if fibocom_is_fm350; then
+                        # MediaTek reports SS-SINR directly in dB, not as
+                        # 3GPP 0.5 dB steps offset by -23.5.
+                        ss_sinr="$ss_sinr_num"
+                    else
+                        ss_sinr=$(get_sinr "NR" "$ss_sinr_num")
+                    fi
+                fi
+                # FM350 sometimes reports out-of-range neighbour RxLev/
+                # SS-RSRP (e.g. 686 where the 3GPP range is 0..255). Omit
+                # those instead of emitting a nonsense dBm value.
+                if [ -n "$rxlev_num" ] && fibocom_is_uint "$rxlev_num" && [ "$rxlev_num" -le 255 ]; then
+                    rxlev=$(get_rxlev "NR" "$rxlev_num")
+                fi
+                if [ -n "$ss_rsrp_num" ] && fibocom_is_uint "$ss_rsrp_num" && [ "$ss_rsrp_num" -le 255 ]; then
+                    ss_rsrp=$(get_rsrp "NR" "$ss_rsrp_num")
+                fi
+                if [ -n "$ss_rsrq_num" ] && fibocom_is_uint "$ss_rsrq_num" && [ "$ss_rsrq_num" -le 255 ]; then
+                    ss_rsrq=$(get_rsrq "NR" "$ss_rsrq_num")
+                fi
                 json_select "NR"
                 json_add_object ""
                 json_add_string "tac" "$tac"
@@ -1268,33 +1483,74 @@ get_neighborcell()
                 json_add_string "arfcn" "$arfcn"
                 json_add_string "pci" "$pci"
                 json_add_string "band" "$band"
+                json_add_string "bandwidth" "$bandwidth"
                 json_add_string "ss_sinr" "$ss_sinr"
                 json_add_string "rxlev" "$rxlev"
                 json_add_string "ss_rsrp" "$ss_rsrp"
+                json_add_string "ss_rsrq" "$ss_rsrq"
                 json_close_object
                 json_select ".."
                 ;;
             "1,4"*|"2,4"*)
+                band=""
+                bandwidth=""
+                sinr=""
+                rxlev=""
+                rsrp=""
+                rsrq=""
+                is_service=$(echo "$line" | awk -F',' '{print $1}')
                 tac=$(echo "$line" | awk -F',' '{print $5}')
                 cellid=$(echo "$line" | awk -F',' '{print $6}')
                 arfcn=$(echo "$line" | awk -F',' '{print $7}')
                 pci=$(echo "$line" | awk -F',' '{print $8}')
-                bandwidth=$(echo "$line" | awk -F',' '{print $9}')
-                rxlev=$(echo "$line" | awk -F',' '{print $10}')
-                rsrp=$(echo "$line" | awk -F',' '{print $11}')
-                rsrq=$(echo "$line" | awk -F',' '{print $12}')
+                if [ "$is_service" = "1" ]; then
+                    # LTE service cell: band, bandwidth, rssnr, rxlev, rsrp, rsrq
+                    band_num=$(echo "$line" | awk -F',' '{print $9}')
+                    bandwidth_num=$(echo "$line" | awk -F',' '{print $10}')
+                    rssnr_num=$(echo "$line" | awk -F',' '{print $11}')
+                    rxlev_num=$(echo "$line" | awk -F',' '{print $12}')
+                    rsrp_num=$(echo "$line" | awk -F',' '{print $13}')
+                    rsrq_num=$(echo "$line" | awk -F',' '{print $14}' | sed 's/\r//g')
+                else
+                    # LTE neighbor cell: bandwidth, rxlev, rsrp, rsrq (no band/rssnr)
+                    band_num=""
+                    bandwidth_num=$(echo "$line" | awk -F',' '{print $9}')
+                    rssnr_num=""
+                    rxlev_num=$(echo "$line" | awk -F',' '{print $10}')
+                    rsrp_num=$(echo "$line" | awk -F',' '{print $11}')
+                    rsrq_num=$(echo "$line" | awk -F',' '{print $12}' | sed 's/\r//g')
+                fi
                 tac=$(fibocom_hex_to_dec "$tac")
                 cellid=$(fibocom_hex_to_dec "$cellid")
                 arfcn=$(fibocom_hex_to_dec "$arfcn")
                 pci=$(fibocom_hex_to_dec "$pci")
-                bandwidth=$(get_bandwidth "LTE" "$bandwidth")
+                band=$(get_band "LTE" "$band_num")
+                [ -n "$bandwidth_num" ] && bandwidth=$(get_bandwidth "LTE" "$bandwidth_num")
+                rssnr_num=$(fibocom_trim_leading_zeros "$rssnr_num")
+                rxlev_num=$(fibocom_trim_leading_zeros "$rxlev_num")
+                rsrp_num=$(fibocom_trim_leading_zeros "$rsrp_num")
+                rsrq_num=$(fibocom_trim_leading_zeros "$rsrq_num")
+                [ -n "$rssnr_num" ] && sinr=$(get_rssnr "$rssnr_num")
+                # FM350 neighbour rows can carry out-of-range RxLev/RSRP
+                # (e.g. 445 where the 3GPP range is 0..255); omit them.
+                if [ -n "$rxlev_num" ] && fibocom_is_uint "$rxlev_num" && [ "$rxlev_num" -le 255 ]; then
+                    rxlev=$(get_rxlev "LTE" "$rxlev_num")
+                fi
+                if [ -n "$rsrp_num" ] && fibocom_is_uint "$rsrp_num" && [ "$rsrp_num" -le 255 ]; then
+                    rsrp=$(get_rsrp "LTE" "$rsrp_num")
+                fi
+                if [ -n "$rsrq_num" ] && fibocom_is_uint "$rsrq_num" && [ "$rsrq_num" -le 255 ]; then
+                    rsrq=$(get_rsrq "LTE" "$rsrq_num")
+                fi
                 json_select "LTE"
                 json_add_object ""
                 json_add_string "tac" "$tac"
                 json_add_string "cellid" "$cellid"
                 json_add_string "arfcn" "$arfcn"
                 json_add_string "pci" "$pci"
+                json_add_string "band" "$band"
                 json_add_string "bandwidth" "$bandwidth"
+                json_add_string "sinr" "$sinr"
                 json_add_string "rxlev" "$rxlev"
                 json_add_string "rsrp" "$rsrp"
                 json_add_string "rsrq" "$rsrq"
@@ -1304,39 +1560,74 @@ get_neighborcell()
         esac
     done < "/tmp/neighborcell"
 
-    result=`cmd_gtcelllock_query "$at_port" | grep "+GTCELLLOCK:" | sed 's/+GTCELLLOCK: //g' | sed 's/\r//g'`
     #$1:lockcell_status $2:cell_type $3:lock_type $4:arfcn $5:pci $6:scs $7:nr_band
     json_add_object "lockcell_status"
-    if [ -n "$result" ]; then
-        lockcell_status=$(echo "$result" | awk -F',' '{print $1}')
-        if [ "$lockcell_status" = "1" ]; then
-            lockcell_status="lock"
-        else
-            lockcell_status="unlock"
+    if fibocom_is_fm350; then
+        # FM350: +EMMCHLCK? returns "0" or
+        # 1,<act>,<type>,<arfcn>,<pci>[,<scs>] (act 11 = NR SA, 7 = LTE).
+        result=$(cmd_emmchlck_query "$at_port" | grep "+EMMCHLCK:" | sed 's/+EMMCHLCK: //g' | tr -d '\r')
+        if [ -n "$result" ]; then
+            lockcell_status=$(echo "$result" | awk -F',' '{print $1}' | tr -d ' ')
+            if [ "$lockcell_status" = "1" ]; then
+                rat_num=$(echo "$result" | awk -F',' '{print $2}' | tr -d ' ')
+                arfcn=$(echo "$result" | awk -F',' '{print $4}' | tr -d ' ')
+                pci=$(echo "$result" | awk -F',' '{print $5}' | tr -d ' ')
+                cell_type=""
+                case "$rat_num" in
+                    "11"|"12") cell_type="NR" ;;
+                    "7") cell_type="LTE" ;;
+                    "2") cell_type="WCDMA" ;;
+                esac
+                if [ -n "$pci" ] && [ "$pci" != "0" ]; then
+                    lock_type="pci"
+                else
+                    lock_type="arfcn"
+                fi
+                nr_band=""
+                [ "$cell_type" = "NR" ] && [ -n "$arfcn" ] && nr_band=$(fibocom_nr_band_from_arfcn "$arfcn")
+                json_add_string "Status" "lock"
+                json_add_string "Rat" "$cell_type"
+                json_add_string "Lock Type" "$lock_type"
+                json_add_string "ARFCN" "$arfcn"
+                json_add_string "PCI" "$pci"
+                json_add_string "NR BAND" "$nr_band"
+            else
+                json_add_string "Status" "unlock"
+            fi
         fi
-        cell_type=$(echo "$result" | awk -F',' '{print $2}')
-        if [ "$cell_type" = "1" ]; then
-            cell_type="NR"
-        elif [ "$cell_type" = "0" ]; then
-            cell_type="LTE"
+    else
+        result=`cmd_gtcelllock_query "$at_port" | grep "+GTCELLLOCK:" | sed 's/+GTCELLLOCK: //g' | sed 's/\r//g'`
+        if [ -n "$result" ]; then
+            lockcell_status=$(echo "$result" | awk -F',' '{print $1}')
+            if [ "$lockcell_status" = "1" ]; then
+                lockcell_status="lock"
+            else
+                lockcell_status="unlock"
+            fi
+            cell_type=$(echo "$result" | awk -F',' '{print $2}')
+            if [ "$cell_type" = "1" ]; then
+                cell_type="NR"
+            elif [ "$cell_type" = "0" ]; then
+                cell_type="LTE"
+            fi
+            lock_type=$(echo "$result" | awk -F',' '{print $3}')
+            if [ "$lock_type" = "1" ]; then
+                lock_type="arfcn"
+            elif [ "$lock_type" = "0" ]; then
+                lock_type="pci"
+            fi
+            arfcn=$(echo "$result" | awk -F',' '{print $4}')
+            pci=$(echo "$result" | awk -F',' '{print $5}')
+            scs=$(echo "$result" | awk -F',' '{print $6}')
+            nr_band=$(echo "$result" | awk -F',' '{print $7}')
+            json_add_string "Status" "$lockcell_status"
+            json_add_string "Rat" "$cell_type"
+            json_add_string "Lock Type" "$lock_type"
+            json_add_string "ARFCN" "$arfcn"
+            json_add_string "PCI" "$pci"
+            json_add_string "SCS" "$scs"
+            json_add_string "NR BAND" "$nr_band"
         fi
-        lock_type=$(echo "$result" | awk -F',' '{print $3}')
-        if [ "$lock_type" = "1" ]; then
-            lock_type="arfcn"
-        elif [ "$lock_type" = "0" ]; then
-            lock_type="pci"
-        fi
-        arfcn=$(echo "$result" | awk -F',' '{print $4}')
-        pci=$(echo "$result" | awk -F',' '{print $5}')
-        scs=$(echo "$result" | awk -F',' '{print $6}')
-        nr_band=$(echo "$result" | awk -F',' '{print $7}')
-        json_add_string "Status" "$lockcell_status"
-        json_add_string "Rat" "$cell_type"
-        json_add_string "Lock Type" "$lock_type"
-        json_add_string "ARFCN" "$arfcn"
-        json_add_string "PCI" "$pci"
-        json_add_string "SCS" "$scs"
-        json_add_string "NR BAND" "$nr_band"
     fi
     json_close_object
     qmodem_lockcell_boot_hook_add_json "$config_section"
@@ -1368,6 +1659,27 @@ set_neighborcell(){
 }
 
 lockcell_all(){
+    if fibocom_is_fm350; then
+        # FM350 (MediaTek) does not implement +GTCELLLOCK (CME ERROR 100).
+        # Cell lock is AT+EMMCHLCK=<lock>,<act>,<type>,<arfcn>[,<pci>][,<scs>]:
+        #   11 = NR5G-SA, 7 = E-UTRAN, type 0 = PCI+ARFCN, type 1 = ARFCN.
+        # The record is stored immediately but only takes effect after a
+        # modem reset (CFUN cycle); the adapter/UI surfaces reboot_required.
+        if [ -z "$pci" ] && [ -z "$arfcn" ]; then
+            res=$(cmd_emmchlck_set "$at_port" "0")
+            qmodem_lockcell_boot_hook_clear "$config_section"
+        else
+            lockcell_boot_cmd=$(fibocom_emmchlck_cmd "$rat" "$arfcn" "$pci")
+            if [ -z "$lockcell_boot_cmd" ]; then
+                res="ERROR: unsupported cell lock parameters"
+            else
+                res=$(cmd_emmchlck_set "$at_port" "${lockcell_boot_cmd#AT+EMMCHLCK=}")
+                qmodem_lockcell_boot_hook_sync "$config_section" "$en_boot_hook" "$lockcell_boot_cmd"
+            fi
+        fi
+        return
+    fi
+
     if [ -z "$pci" ] && [ -z "$arfcn" ]; then
         res1=$(cmd_gtcelllock_set "$at_port" "0")
         res=$res1
@@ -1378,9 +1690,11 @@ lockcell_all(){
             lockpci_lte="AT+GTCELLLOCK=1,0,1,$arfcn"
             
         elif [ -n "$pci" ] && [ -n "$arfcn" ]; then
-            nr_band=$(fibocom_normalize_nr_band "$band")
-            [ -z "$scs" ] && scs="1"
-            lockpci_nr="AT+GTCELLLOCK=1,1,0,$arfcn,$pci,$scs,$nr_band"
+            # Manual V3.6.7 adds optional <scs>,<nrband>, but FM150-AE
+            # 89602.1000.00.03.07.17 rejects the 7-parameter form (ERROR).
+            # The 5-parameter form is accepted; LTE locks work, while NR is
+            # a firmware no-op (status stays 0 before and after reboot).
+            lockpci_nr="AT+GTCELLLOCK=1,1,0,$arfcn,$pci"
             lockpci_lte="AT+GTCELLLOCK=1,0,0,$arfcn,$pci"
         fi
         if [ "$pci" = "0" ] && [ "$arfcn" = "0" ]; then
@@ -1395,6 +1709,63 @@ lockcell_all(){
         res=$(cmd_gtcelllock_set "$at_port" "${lockcell_boot_cmd#AT+GTCELLLOCK=}")
         qmodem_lockcell_boot_hook_sync "$config_section" "$en_boot_hook" "$lockcell_boot_cmd"
     fi
+}
+
+# Build the FM350 AT+EMMCHLCK command for a lock request.
+# $1: rat (1=NR, 0=LTE)  $2: arfcn  $3: pci (optional)
+fibocom_emmchlck_cmd()
+{
+    local rat="$1" arfcn="$2" pci="$3"
+
+    fibocom_is_uint "$arfcn" || return
+    case "$rat" in
+        "1")
+            if [ -n "$pci" ]; then
+                echo "AT+EMMCHLCK=1,11,0,$arfcn,$pci,3"
+            else
+                echo "AT+EMMCHLCK=1,11,1,$arfcn"
+            fi
+            ;;
+        "0")
+            if [ -n "$pci" ]; then
+                echo "AT+EMMCHLCK=1,7,0,$arfcn,$pci"
+            else
+                echo "AT+EMMCHLCK=1,7,1,$arfcn"
+            fi
+            ;;
+    esac
+}
+
+# Best-effort NR band from an NR-ARFCN, used only when +GTCCINFO omits
+# <band> (FM350 SA sometimes leaves the field empty). The modem-reported
+# band always wins; overlapping ranges are resolved in deployment priority
+# order (n78/n41/n1/n28 first for the CN market).
+fibocom_nr_band_from_arfcn()
+{
+    local band range low high
+    local arfcn=$(echo "$1" | tr -d '\r" ')
+
+    fibocom_is_uint "$arfcn" || return
+    for entry in \
+        "78:620000:653333" "77:653334:680000" "79:693333:733333" \
+        "41:499200:537999" "1:422000:434000" "28:151600:160600" \
+        "5:173800:178800" "8:185000:192000" "3:361000:376000" \
+        "40:460000:480000" "7:524000:538000" "38:514000:524000" \
+        "20:158200:164200" "66:434001:440000" "71:123400:130400" \
+        "2:386000:398000" "25:398001:410000" "30:470000:480000" \
+        "48:636666:646666" "26:162000:166000" "12:145800:149200" \
+        "13:149200:151200" "14:151200:151600" "18:172000:175000" \
+        "24:305000:311000" "34:402000:405000" "39:376000:384000" \
+        "70:399000:404000" "74:295000:303000"; do
+        band=${entry%%:*}
+        range=${entry#*:}
+        low=${range%%:*}
+        high=${range##*:}
+        if [ "$arfcn" -ge "$low" ] && [ "$arfcn" -le "$high" ]; then
+            echo "$band"
+            return
+        fi
+    done
 }
 
 get_band()
@@ -1426,10 +1797,18 @@ get_band()
 get_bandwidth()
 {
     local network_type="$1"
-    local bandwidth_num=$(echo "$2" | tr -d '\r" ')
+    local bandwidth_num=$(fibocom_trim_leading_zeros "$2")
 
     local bandwidth
     [ -z "$bandwidth_num" ] && return
+
+    # FM350 reports <bandwidth> in 0.2 MHz units in +GTCCINFO/+GTCAINFO
+    # (100 = 20 MHz, 500 = 100 MHz). Convert before the 3GPP code table.
+    if fibocom_is_fm350 && fibocom_is_uint "$bandwidth_num" && [ "$bandwidth_num" -ge 5 ]; then
+        echo $((bandwidth_num / 5))
+        return
+    fi
+
     case $network_type in
 		"LTE")
             case $bandwidth_num in
@@ -1851,9 +2230,14 @@ get_current_band()
 
         case "$rat" in
             "NR")
+                cb_band=$(get_band "NR" "$(echo "$line" | awk -F',' '{print $9}')")
+                cb_arfcn=$(fibocom_hex_to_dec "$(echo "$line" | awk -F',' '{print $7}')")
+                # FM350 SA may leave <band> empty in +GTCCINFO; derive it
+                # from the NR-ARFCN so the UI still shows n78/n41/...
+                [ -z "$cb_band" ] && cb_band=$(fibocom_nr_band_from_arfcn "$cb_arfcn")
                 qmodem_add_current_band_cell "pcc" "NR" \
-                    "$(get_band "NR" "$(echo "$line" | awk -F',' '{print $9}')")" \
-                    "$(fibocom_hex_to_dec "$(echo "$line" | awk -F',' '{print $7}')")" \
+                    "$cb_band" \
+                    "$cb_arfcn" \
                     "NR-ARFCN" \
                     "$(fibocom_hex_to_dec "$(echo "$line" | awk -F',' '{print $8}')")" \
                     "$(get_bandwidth "NR" "$(echo "$ca_response" | grep "PCC" | awk -F',' '{print $5}' | head -n 1)")" \

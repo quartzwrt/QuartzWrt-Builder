@@ -23,6 +23,7 @@
 # 2026-11-26：quartz → 8188eca88410320a46bc1d42e623af3c96f3262c（WP-14 dashboard 主题门控修复：procd 触发器 run_script 参数拆分，切主题后菜单缓存正确刷新；真机 vantage↔quartz 双向验证）
 # 2026-12-05 发布窗口（v0.2.6）：quartz → 6b05b09（WP-19 更新中心 + Dashboard 五轮/daemon r16/r17 + quartzmodem 0.2.1-r2 + shared RSRP）；
 #   thirdparty → f0f5b55（上游同步轮 bandix 0.12.12 / qmodem voip / mosdns r15 + sync 脚本 .orig 修复）；themes → 2b62074（Vantage +34 / 7Dollar +11）
-src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^6b05b09bb55f6502d02b6751e22b3b85a270b1d9
-src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^f0f5b559afba9848b0d9f8960aea0e248afc61a2
+# 2026-12-09：quartz → 9f459a6（WP-18 quartzmodem 0.2.2：邻区/锁小区 + FM350-GL + APN 推荐）；thirdparty → 6371f91（WP-7 qmodem FM350-GL：EMMCHLCK/GTACT/运营商名/升级重启守护）
+src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^9f459a6ca306d75488c1fb46947a2e1e90e24b60
+src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^6371f91a340174e137ea6ddbccdc128de8d8ddf1
 src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^2b62074b851632371ca2ab6ea5ede151d90b764d
