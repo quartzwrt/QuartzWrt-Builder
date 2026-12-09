@@ -25,6 +25,7 @@
 #   thirdparty → f0f5b55（上游同步轮 bandix 0.12.12 / qmodem voip / mosdns r15 + sync 脚本 .orig 修复）；themes → 2b62074（Vantage +34 / 7Dollar +11）
 # 2026-12-09：quartz → 9f459a6（WP-18 quartzmodem 0.2.2：邻区/锁小区 + FM350-GL + APN 推荐）；thirdparty → 6371f91（WP-7 qmodem FM350-GL：EMMCHLCK/GTACT/运营商名/升级重启守护）
 # 2026-12-10：thirdparty → be7e741（qmodem FM350 空 APN 按 SIM 归属运营商自动推断 cmnet/3gnet/ctnet/cbnet；QMODEM_RELEASE 2→3）
-src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^9f459a6ca306d75488c1fb46947a2e1e90e24b60
+# 2026-12-10 发布窗口（v0.2.7）：quartz → 1cd75f3（WP-19 quartz-update 0.1.0-r2：Release notes Markdown 安全渲染）；新增 H29K 目标
+src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^1cd75f3bb7a35cf401b814a3b9eae6ec4981ee16
 src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^be7e7413f118cc386ccaf577b9858695993dddf3
 src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^2b62074b851632371ca2ab6ea5ede151d90b764d
