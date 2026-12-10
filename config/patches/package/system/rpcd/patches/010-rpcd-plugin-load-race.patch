@@ -1,0 +1,107 @@
+--- a/plugin.c
++++ b/plugin.c
+@@ -16,6 +16,9 @@
+  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+  */
+ 
++#include <errno.h>
++#include <syslog.h>
++
+ #include <rpcd/plugin.h>
+ 
+ static struct blob_buf buf;
+@@ -340,8 +343,27 @@
+ 	if (!tok)
+ 		return NULL;
+ 
+-	while ((len = read(fd, outbuf, sizeof(outbuf))) > 0)
++	for (;;)
+ 	{
++		len = read(fd, outbuf, sizeof(outbuf));
++
++		if (len < 0)
++		{
++			/*
++			 * A reload signal can arrive while the plugin emits its method
++			 * list.  Retry instead of discarding the whole registration:
++			 * the pending signal is swallowed by uloop_run(), so the
++			 * plugin would stay unregistered until the next reload.
++			 */
++			if (errno == EINTR)
++				continue;
++
++			break;
++		}
++
++		if (len == 0)
++			break;
++
+ 		jsobj = json_tokener_parse_ex(tok, outbuf, len);
+ 
+ 		if (json_tokener_get_error(tok) == json_tokener_continue)
+@@ -414,6 +436,31 @@
+ 	return obj;
+ }
+ 
++/*
++ * A SIGHUP reload makes rpcd re-exec itself and re-register every plugin
++ * object.  The old ubus connection is torn down by ubusd asynchronously, so
++ * an add may still collide with the object left by the previous instance.
++ * Retry briefly instead of silently dropping the plugin.
++ */
++static int
++rpc_plugin_add_object(struct ubus_context *ctx, struct ubus_object *obj)
++{
++	int i, rv = UBUS_STATUS_UNKNOWN_ERROR;
++
++	for (i = 0; i < 3; i++)
++	{
++		if (i)
++			usleep(50000);
++
++		rv = ubus_add_object(ctx, obj);
++
++		if (!rv)
++			return 0;
++	}
++
++	return rv;
++}
++
+ static int
+ rpc_plugin_register_exec(struct ubus_context *ctx, const char *path)
+ {
+@@ -459,9 +506,23 @@
+ 		plugin = rpc_plugin_parse_exec(name + 1, fds[0]);
+ 
+ 		if (!plugin)
++		{
++			syslog(LOG_ERR, "Failed to load plugin %s: no valid method list",
++			       name + 1);
++			fprintf(stderr, "Failed to load plugin %s: no valid method list\n",
++			        name + 1);
+ 			goto out;
++		}
++
++		rv = rpc_plugin_add_object(ctx, plugin);
+ 
+-		rv = ubus_add_object(ctx, plugin);
++		if (rv)
++		{
++			syslog(LOG_ERR, "Failed to register plugin object %s: %d",
++			       name + 1, rv);
++			fprintf(stderr, "Failed to register plugin object %s: %d\n",
++			        name + 1, rv);
++		}
+ 
+ out:
+ 		close(fds[0]);
+@@ -516,6 +577,8 @@
+ 	struct dirent *e;
+ 	char path[PATH_MAX];
+ 
++	openlog("rpcd", 0, LOG_DAEMON);
++
+ 	if ((d = opendir(RPC_PLUGIN_DIRECTORY)) != NULL)
+ 	{
+ 		while ((e = readdir(d)) != NULL)
