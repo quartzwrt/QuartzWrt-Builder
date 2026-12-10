@@ -28,7 +28,8 @@
 # 2026-12-10 发布窗口（v0.2.7）：quartz → 1cd75f3（WP-19 quartz-update 0.1.0-r2：Release notes Markdown 安全渲染）；新增 H29K 目标
 # 2026-12-11：quartz → 16f7eb9（quartz-modem-api 0.2.2-r2：qmodem ubus 对象启动兜底）
 # 2026-12-11：quartz → 2853669（daemon r18 / adapter r3：冷缓存调用超时余量，配 FM350 base_info 快路径）
-src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^2853669ae192d14a1b3797e0e2ef81ad174fcbd8
+# 2026-12-11：quartz → c494bd8（daemon r19 + dashboard：FM350 eth2 蜂窝上行判定，net.wan.cellular / modems[].network）
+src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^c494bd801f874865813d1a303abf4c2d97441e94
 # 2026-12-11：thirdparty → c1cef62（qmodem FM350/MTK base_info 快路径：冷缓存 4.7s→0.7s；QMODEM_RELEASE 3→4）
 src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^c1cef6224f688abd99c80455e643d8e3301276f2
 src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^2b62074b851632371ca2ab6ea5ede151d90b764d
