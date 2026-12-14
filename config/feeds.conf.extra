@@ -32,4 +32,4 @@
 src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^3a28ef54d0e8c8e58eee17ae9b722524f4b5bdde
 # 2026-12-11：thirdparty → c1cef62（qmodem FM350/MTK base_info 快路径：冷缓存 4.7s→0.7s；QMODEM_RELEASE 3→4）
 src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^c1cef6224f688abd99c80455e643d8e3301276f2
-src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^2b62074b851632371ca2ab6ea5ede151d90b764d
+src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^f8cd82905bd271bebc95f5f46986a9bb6cd53de0
