@@ -7,6 +7,9 @@ package/feeds/quartz/quartz-docker
 package/feeds/themes/luci-theme-vantage
 package/feeds/themes/luci-app-vantage
 package/feeds/themes/luci-app-vantage-aps
+package/feeds/themes/luci-app-vantage-tailscale
+package/feeds/themes/luci-app-vantage-traffic
+package/feeds/themes/luci-app-vantage-updater
 package/feeds/themes/7dollar
 package/feeds/themes/luci-theme-aurora
 package/feeds/themes/luci-app-aurora-config

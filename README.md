@@ -15,7 +15,7 @@ QuartzWrt 是以 ImmortalWrt 25.12 为只读基座的 OpenWrt 衍生发行版。
 
 本仓库负责固件的构建、设备适配与发布。主题、Dashboard、daemon 与 app-api 在 [QuartzWrt-Packages](https://github.com/quartzwrt/QuartzWrt-Packages)，手机端在 [QuartzWrt-App](https://github.com/quartzwrt/QuartzWrt-App)，社区插件与第三方主题分别在 [QuartzWrt-ThirdParty](https://github.com/quartzwrt/QuartzWrt-ThirdParty) 与 [QuartzWrt-Themes](https://github.com/quartzwrt/QuartzWrt-Themes)。
 
-> 当前版本 **v0.2.7**，支持六个硬件目标，发布标准版（std）。Docker 以 `quartz-docker` 可选包提供，不再构建独立变体。
+> 当前版本 **v0.2.8**，支持六个硬件目标，发布标准版（std）。Docker 以 `quartz-docker` 可选包提供，不再构建独立变体。
 
 <p align="center">
   <img src="docs/images/readme/ui-dashboard-zh-dark.webp" width="840" alt="QuartzWrt 仪表盘（暗色）">
@@ -63,7 +63,7 @@ QuartzWrt 是以 ImmortalWrt 25.12 为只读基座的 OpenWrt 衍生发行版。
 
 ## 下载与刷写
 
-前往 [Releases](https://github.com/quartzwrt/QuartzWrt-Builder/releases/latest) 下载最新固件。v0.2.7 发布标准版（std），Docker 通过 `quartz-docker` 包启用。
+前往 [Releases](https://github.com/quartzwrt/QuartzWrt-Builder/releases/latest) 下载最新固件。v0.2.8 发布标准版（std），Docker 通过 `quartz-docker` 包启用。
 
 | 设备 | 平台 | 下载文件 |
 | :--- | :--- | :--- |
