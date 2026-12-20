@@ -8,6 +8,9 @@
 #   B. 固件 OTA 链路：
 #      OTA 清单（usign 签名）→ 校验通过 → 下载镜像 + sha256 → sysupgrade -n
 #      → 重启 → 断言新 build id / 新预置件 / 包版本 / 再次 --check 已最新
+#   C. 用户软件包恢复（同一 VM 已在新固件上，用 --force 再刷同一镜像）：
+#      安装额外包 → --apply --keep-config --force（sysupgrade -k）→ 重启后断言包已重装、
+#      结果 JSON success、清单清理；再 --no-restore-packages --force 断言不重装
 #
 # 依赖：qemu-system-x86_64、python3、host apk/usign（构建树 staging_dir）、
 #       scripts/{publish-feed,inject-signing-key}.sh、scripts/vm-ssh-pass.py
@@ -207,6 +210,8 @@ if [ "$PHASE" = "all" ] || [ "$PHASE" = "fw" ]; then
     "wget -q -O /etc/quartz-ota.pub http://192.168.1.2:$HTTP_PORT/drill/quartz-ota.pub && wget -q -O /usr/sbin/quartz-ota-update http://192.168.1.2:$HTTP_PORT/drill/quartz-ota-update && chmod +x /usr/sbin/quartz-ota-update && echo ok"
   vrun "B2 --check（期望：有新版本，退出码 10）" \
     "quartz-ota-update --url http://192.168.1.2:$HTTP_PORT --check; echo EXIT=\$?" || true
+  vassert "B2b 安装额外包 geo2txt（稍后验证 --apply -n 不恢复）" \
+    "apk update >/dev/null 2>&1 && apk add geo2txt >/dev/null 2>&1 && apk info -e geo2txt"
   step "B3 --apply（sysupgrade -n，VM 将重启）"
   vrun "B3 执行升级" "quartz-ota-update --url http://192.168.1.2:$HTTP_PORT --apply" || true
   echo "  等待 VM 重启并恢复 SSH…"
@@ -217,13 +222,53 @@ if [ "$PHASE" = "all" ] || [ "$PHASE" = "fw" ]; then
   done
   [ "$rebooted" != 0 ] && ok "B4 VM 重启后 SSH 恢复（第 ${rebooted} 次探测）" || bad "B4 VM 重启后 SSH 未恢复"
   vassert "B5 新固件 build id 断言" "test \"\$(cat /etc/quartz-build-id)\" = \"$NEW_ID\" && cat /etc/quartz-build-id"
-  vassert "B6 新固件预置件断言（公钥/feed 行/OTA 脚本）" \
-    "test -f /etc/apk/keys/quartz.pem && test -f /etc/quartz-ota.pub && test -f /etc/apk/repositories.d/quartz-feed.list && test -x /usr/sbin/quartz-ota-update && echo all-present"
+  vassert "B5b 不保留配置升级未恢复用户包（sysupgrade -n）" \
+    "apk info -e geo2txt >/dev/null 2>&1 && { echo still-installed; exit 1; }; echo not-installed"
+  vassert "B6 新固件预置件断言（公钥/feed 行/OTA 脚本/恢复脚本）" \
+    "test -f /etc/apk/keys/quartz.pem && test -f /etc/quartz-ota.pub && test -f /etc/apk/repositories.d/quartz-feed.list && test -x /usr/sbin/quartz-ota-update && test -x /usr/libexec/quartz-package-restore && test -x /etc/init.d/quartz-package-restore && echo all-present"
   vrun "B7 升级后包版本" \
     "apk list --installed 2>/dev/null | grep -E 'luci-theme-quartz|luci-app-dashboard|quartz-defaults|luci-app-bandix' | awk '{print \$1}'" || true
   vassert "B8 自有 feed 在新固件上可用（apk update + 已最新）" \
     "apk update >/dev/null 2>&1 && quartz-ota-update --url http://192.168.1.2:$HTTP_PORT --check >/dev/null 2>&1 && echo up-to-date"
   vrun "B9 固件信息" "cat /etc/openwrt_release | grep DISTRIB_REVISION; uname -r" || true
+fi
+
+# ---------- C. 用户软件包恢复（保留配置） ----------
+if [ "$PHASE" = "all" ] || [ "$PHASE" = "fw" ]; then
+  step "C. 用户软件包恢复（--keep-config / sysupgrade -k）"
+  vassert "C1 从自有 feed 安装额外包 geo2txt" \
+    "apk update >/dev/null 2>&1 && apk add geo2txt >/dev/null 2>&1 && apk info -e geo2txt"
+  vrun "C2 确认 geo2txt 在 /etc/apk/world 且不在 /rom/etc/apk/world" \
+    "grep -qx geo2txt /etc/apk/world && ! grep -qx geo2txt /rom/etc/apk/world && echo user-pkg-ok" || true
+  step "C3 --apply --keep-config --force（sysupgrade -k，VM 将重启）"
+  vrun "C3 执行升级" "quartz-ota-update --url http://192.168.1.2:$HTTP_PORT --apply --keep-config --force" || true
+  echo "  等待 VM 重启并恢复 SSH…"
+  rebooted=0
+  for i in $(seq 1 90); do
+    sleep 6
+    if VSSH "true" 15 >/dev/null 2>&1; then rebooted=$i; break; fi
+  done
+  [ "$rebooted" != 0 ] && ok "C4 VM 重启后 SSH 恢复（第 ${rebooted} 次探测）" || bad "C4 VM 重启后 SSH 未恢复"
+  vrun "C5 等待首启恢复完成并输出结果 JSON" \
+    "i=0; while [ \$i -lt 60 ]; do if [ -s /etc/quartz-package-restore.json ] && grep -qE '\"state\":\"(success|partial|failed|waiting)\"' /etc/quartz-package-restore.json; then break; fi; sleep 2; i=\$((i+1)); done; cat /etc/quartz-package-restore.json 2>/dev/null || echo '(no result)'" || true
+  vassert "C5a 恢复结果为 success 且 installed=1" \
+    "grep -q '\"state\":\"success\"' /etc/quartz-package-restore.json && grep -q '\"installed\":1' /etc/quartz-package-restore.json"
+  vassert "C5b geo2txt 已自动重装" "apk info -e geo2txt"
+  vassert "C5c 清单已清理" "test ! -e /etc/backup/installed_packages.txt"
+
+  step "C6 --apply --keep-config --no-restore-packages --force（VM 将重启）"
+  vrun "C6 执行升级（关闭恢复）" \
+    "quartz-ota-update --url http://192.168.1.2:$HTTP_PORT --apply --keep-config --no-restore-packages --force" || true
+  echo "  等待 VM 重启并恢复 SSH…"
+  rebooted=0
+  for i in $(seq 1 90); do
+    sleep 6
+    if VSSH "true" 15 >/dev/null 2>&1; then rebooted=$i; break; fi
+  done
+  [ "$rebooted" != 0 ] && ok "C7 VM 重启后 SSH 恢复（第 ${rebooted} 次探测）" || bad "C7 VM 重启后 SSH 未恢复"
+  vassert "C8 --no-restore-packages：geo2txt 未被重装" \
+    "apk info -e geo2txt >/dev/null 2>&1 && { echo still-installed; exit 1; }; echo not-installed"
+  vassert "C9 --no-restore-packages：未生成恢复结果" "test ! -e /etc/quartz-package-restore.json"
 fi
 
 step "演练汇总"

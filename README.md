@@ -82,7 +82,7 @@ sha256sum -c sha256sums
 
 ### 刷写说明
 
-- **升级已运行的 ImmortalWrt / QuartzWrt**：在 LuCI「系统 → 备份/升级」上传 sysupgrade 镜像。默认保留配置；需要恢复默认时选择不保留配置（或使用 `sysupgrade -n`）。
+- **升级已运行的 ImmortalWrt / QuartzWrt**：在 LuCI「系统 → 备份/升级」上传 sysupgrade 镜像。默认保留配置与已安装软件包列表（`sysupgrade -k`）；新固件首启后会自动从签名软件源重装用户安装的软件包（跳过镜像已带包，单个失败不阻塞启动）。需要恢复默认时选择不保留配置（或使用 `sysupgrade -n`），此时不会恢复用户软件包。
 - **H5000M**：刷入 `*-squashfs-sysupgrade.bin`。
 - **rockchip 目标**：刷入 `*-squashfs-sysupgrade.img.gz`。首次从原厂固件刷入，或设备分区特殊时，请先阅读对应设备说明。
 - **x86_64**：EFI 机器使用 `-combined-efi.img.gz`，传统 BIOS 使用 `-combined.img.gz`。写入磁盘会清空整块盘，请先确认目标设备。
@@ -133,8 +133,14 @@ https://sources.quartzwrt.org/quartz-feed/targets/<board>/<subtarget>/packages
 
 ```sh
 quartz-ota-update --check
-quartz-ota-update --apply
+quartz-ota-update --apply --keep-config
 ```
+
+保留配置升级时默认启用“升级后自动重装用户安装的软件包”（新固件首启联网从签名软件源
+重装；加 `--no-restore-packages` 可关闭）；更新中心页面也可单独取消勾选，并在重启后
+显示最近一次恢复结果。不保留配置（`--apply` 不带 `--keep-config`，或 `sysupgrade -n`）
+不会恢复用户软件包。手动通过 LuCI「系统 → 备份/升级」升级时保持勾选“保留配置”和
+“已安装软件包列表”即同样生效。
 
 > 软件源与 OTA 通道只提供标准版；Docker 变体不再单独发布。
 

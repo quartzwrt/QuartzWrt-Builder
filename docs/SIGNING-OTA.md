@@ -206,7 +206,18 @@ CI `publish=yes` 的 `aws s3 sync` 通道保留（Secrets：`PUBLISH_S3_ENDPOINT
   - 调试可用 `QUARTZ_OTA_DEVICE=<device>` 覆盖设备名。
 - 签名：`usign -S`（OTA 私钥）→ `<...>.json.sig`；
 - 设备侧 `quartz-ota-update`：清单验签（`/etc/quartz-ota.pub`）→ 版本比对（build id）
-  → 下载镜像 → **sha256 校验** → `sysupgrade -T` 预检 → `sysupgrade [-n]`；
+  → 下载镜像 → **sha256 校验** → `sysupgrade -T` 预检 → `sysupgrade -n`（不保留配置）
+  或 `sysupgrade [-k]`（`--keep-config`；默认 `-k`，`--no-restore-packages` 时不带 `-k`）；
+- **升级后用户软件包恢复（2026-12-20）**：`sysupgrade -k` 把已装包清单写入备份
+  `/etc/backup/installed_packages.txt`（`<包名>\t<rom|overlay|unknown>`，`overlay` =
+  用户运行时安装的包；`rom` 为镜像自带包，含之后被升级过的）。新固件首启由
+  `quartz-defaults` 的 `/etc/init.d/quartz-package-restore`（procd，START=99）启动
+  `/usr/libexec/quartz-package-restore`：取 `overlay` 条目、校验包名、跳过新镜像
+  已安装包，等待默认路由与 `apk update` 成功（有界重试）后逐个 `apk add <裸包名>`
+  （签名源、无版本/哈希钉、不用 `--allow-untrusted`）；单个失败不中断，结果写
+  `/etc/quartz-package-restore.json` 并由更新中心页面展示；网络/源超时保留清单待下次
+  启动重试。不阻塞启动；不保留配置没有备份归档，不恢复。手动 LuCI「系统 → 备份/升级」
+  页默认带 `-k`（`backup_pkgs`），同样触发恢复；手动 CLI `sysupgrade` 需自行加 `-k`。
 - 退出码：`0` 已最新 / `10` 有新版本 / `1` 错误（脚本接口，供 App/WP-5 动作封装）。
 
 ### 6.2 生产化待办（原型边界）
@@ -230,8 +241,9 @@ CI `publish=yes` 的 `aws s3 sync` 通道保留（Secrets：`PUBLISH_S3_ENDPOINT
    对我们等于"另一个发行版"，产出无法带 Quartz 定制；自建 ASU 服务 = 一套常驻服务 +
    imagebuilder 农场（每个 target/架构都要镜像），运维成本与收益不匹配当前阶段。
 2. **我们的构建本来就在 GitHub Actions**：自定义 OTA（本文件 §6）复用既有产物与托管，
-   零新增常驻设施；"保留用户已装包列表"（ASU 的核心价值）可以在 v2 用
-   "记录 world → 服务端重放安装" 的轻量实现（清单里带 `world` 快照即可）。
+   零新增常驻设施；"保留用户已装包列表"（ASU 的核心价值）已在**设备端**以
+   `sysupgrade -k` 的 `installed_packages.txt`（`overlay` 条目）+ 新固件首启
+   `quartz-package-restore` 重放实现（2026-12-20，见 §6.1），无需服务端构建镜像。
 3. **签名/信任模型不同**：ASU 依赖官方签名体系；我们已建立自有稳定密钥 + 预置公钥，
    OTA 通道的信任链（清单签名 + 镜像 sha256）已闭环并演练通过。
 4. 若将来要接 ASU：建议形态 = **Cloudflare Worker 暴露 ASU API → repository_dispatch 触发
@@ -517,7 +529,8 @@ Go 不支持的目标架构上会构建失败（如 32 位 powerpc）；② `MUL
    WORKPLAN 坑位 #24）。**feed-only 编译**：不进种子/镜像；构建末尾
    `make package/feeds/quartz/quartz-docker/compile` + `make package/index`
    （build-local/CI 同款，单包编译不构建 docker 栈），随后用户 `apk add quartz-docker`
-   从基座 feed 拉齐依赖；OTA/刷机后 rootfs 不含该包，需要时重新安装。
+   从基座 feed 拉齐依赖。保留配置升级时 `sysupgrade -k` 清单会让新固件首启自动重装该
+   用户安装包（§6.1）；不保留配置升级或包不在已配置软件源中时仍需手动重装。
 
 **断言**：`check-manifest.sh` 固定**反向**断言——docker 栈（dockerd/docker/containerd/runc/
 docker-compose/luci-app-dockerman/luci-lib-docker）与可选包 `quartz-docker` 均不得出现在
@@ -546,9 +559,15 @@ docker-compose/luci-app-dockerman/luci-lib-docker）与可选包 `quartz-docker`
   `build.yml` 已对齐，`build.yml` 在 `GITHUB_REF_TYPE=tag` 时用 `GITHUB_REF_NAME`）。
   非 semver（时间戳开发构建）只显示「开发构建」，不猜新旧。
 - **升级**：页面按钮只依赖官方 OTA 源的 `--check` 结果（退出码 10），后台调用
-  `quartz-ota-update --apply [--keep-config]`；进度写 `/tmp/quartz-update/status.json`
-  + `apply.log`，页面轮询。官方源未同步 GitHub Release 时明确提示 `no_update`，
-  不会误刷。默认保留配置，取消勾选才走 `sysupgrade -n`。
+  `quartz-ota-update --apply [--keep-config] [--no-restore-packages]`；进度写
+  `/tmp/quartz-update/status.json` + `apply.log`，页面轮询。官方源未同步 GitHub Release
+  时明确提示 `no_update`，不会误刷。默认保留配置，取消勾选才走 `sysupgrade -n`。
+- **用户软件包恢复（2026-12-20）**：确认弹窗在保留配置下默认勾选“更新后自动重装用户
+  安装的软件包（N 个）”（N 来自 `/etc/apk/world` 与 `/rom/etc/apk/world` 差分；取消保留
+  配置时联动禁用）；取消勾选发送 `--no-restore-packages`（ACL 固定命令新增该组合）。
+  页面加载读取 `/etc/quartz-package-restore.json`，展示上次升级后的恢复状态/数量/失败
+  包名。首次从旧版固件通过更新中心 OTA 到含此功能的首个版本时，旧版脚本不会传 `-k`，
+  这一跳不恢复（旧版 LuCI 手动刷机页默认带 `-k`，可恢复）；后续升级正常。
 - **GitHub 访问**：默认直连；UCI `quartz.ota.github_api` / `github_repo` /
   `github_mirror` / `check_ttl` 可替换 API 与链接前缀。未认证 API 限额 60 次/小时/IP，
   缓存与手动强制刷新用于控制消耗。
@@ -559,4 +578,5 @@ docker-compose/luci-app-dockerman/luci-lib-docker）与可选包 `quartz-docker`
 - 发布后需在干净设备上复验一次"`apk update` 验签通过 + `apk upgrade` 升级"（演练已用
   本地 HTTP 源证明机制，公网 HTTPS 源属同类）。
 - 阶段 2 全量镜像的同步管道（增量/缓存/时效监控）尚未实现。
-- `quartz-ota-update` 的 App 集成（WP-5 动作）与"保留已装包"（world 重放）为 v2 事项。
+- `quartz-ota-update` 的 App 集成（WP-5 动作）为 v2 事项；"保留已装包"已由设备侧
+  `sysupgrade -k` + `quartz-package-restore` 实现（2026-12-20，§6.1）。

@@ -105,6 +105,8 @@ else
   fi
   [ -f "$tmp/etc/quartz-ota.pub" ] && ok "quartz-ota.pub 在列" || bad "quartz-ota.pub 缺失"
   [ -f "$tmp/usr/sbin/quartz-ota-update" ] && ok "quartz-ota-update 在列" || bad "quartz-ota-update 缺失"
+  [ -x "$tmp/usr/libexec/quartz-package-restore" ] && ok "quartz-package-restore 在列且可执行" || bad "quartz-package-restore 缺失"
+  [ -x "$tmp/etc/init.d/quartz-package-restore" ] && ok "init.d/quartz-package-restore 在列且可执行" || bad "init.d/quartz-package-restore 缺失"
   if [ -n "$OTA_PUB" ] && [ -f "$tmp/etc/quartz-ota.pub" ]; then
     cmp -s "$tmp/etc/quartz-ota.pub" "$OTA_PUB" && ok "quartz-ota.pub == 仓库 OTA 公钥" \
       || bad "quartz-ota.pub 与仓库 OTA 公钥不一致"

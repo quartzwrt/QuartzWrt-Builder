@@ -234,8 +234,11 @@ if [ -z "$NOTES_FILE" ]; then
 - 包升级（设备）：\`apk update && apk upgrade\`（源 = 上述"软件源"；索引签名由固件预置公钥校验）。
 - 固件 OTA（设备）：\`quartz-ota-update --check\` → \`quartz-ota-update --apply\`
   （信任链：OTA 清单 usign 验签 → 镜像 sha256 → \`sysupgrade\` 预检）。
-  **注意**：OTA 通道只发标准版；OTA 升级后 rootfs 不含可选包，需要 docker 时重新
-  \`apk add quartz-docker\`。
+  保留配置升级时默认以 \`sysupgrade -k\` 记录用户安装的软件包（可加
+  \`--no-restore-packages\` 关闭），新固件首启自动从签名软件源重装（跳过镜像已安装包）。
+  **注意**：OTA 通道只发标准版；不保留配置（\`-n\`）不会恢复用户包；本地 \`.apk\` 或
+  非软件源包恢复会失败并记录在更新中心结果卡；从更早版本首次通过更新中心 OTA 升级时，
+  旧版脚本尚未传 \`-k\`，可用 LuCI「系统 → 备份/升级」勾选保留配置与已装包列表完成这一跳。
 - 签名/密钥与本地构建说明：见 Builder \`docs/SIGNING-OTA.md\`。
 EOF
 fi
