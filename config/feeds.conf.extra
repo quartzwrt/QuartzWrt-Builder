@@ -33,7 +33,9 @@
 #   2026-12-18：thirdparty → dc0300f（qmodem r5 base_info 快路径 + FM350 IPv6 兜底路由；fancontrol v2.2.0 内核 thermal 协调）
 #   2026-12-18：themes → 58ed911（Vantage 1.3.9 + luci-app-vantage-updater；7Dollar 1.0.22；Aurora 1.4.4）
 # 2026-12-20：quartz → 03a147f（升级后自动重装用户安装的软件包：quartz-defaults r10 + quartz-update 0.1.0-r3）
-src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^03a147fca452f63e87635b5eb94e3e4cbd070192
-# 2026-12-11：thirdparty → c1cef62（qmodem FM350/MTK base_info 快路径：冷缓存 4.7s→0.7s；QMODEM_RELEASE 3→4）
-src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^dc0300f4dad2879d66b1e0512cec8606d3642633
-src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^58ed911f17b92bbdd89b77ce8fd3e0941f2cdb1c
+# 2026-12-26 发布窗口（v0.2.9）：quartz → 83f84fb（fancontrol 多温度源 Dashboard 卡片 + daemon r20 fan 采集 + app-api r39 增量接口；含升级后自动重装用户包）
+#   2026-12-26：thirdparty → 707bce2（fancontrol 2.3.0 多温度源 + Quartz 页面 + rpcd API；qmodem r6 FM350 全通道温度跳过未装配通道）
+#   2026-12-26：themes → 8e43a37（Vantage 1.4.1 上游同步）
+src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^83f84fb2b482cbc705d45f915bdfd642ffc65d1e
+src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^707bce2dfb8478fd990ce8e08c61b172d667b50b
+src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^8e43a379e982f958af31541e1e42a7d209b68372
