@@ -36,6 +36,9 @@
 # 2026-12-26 发布窗口（v0.2.9）：quartz → 83f84fb（fancontrol 多温度源 Dashboard 卡片 + daemon r20 fan 采集 + app-api r39 增量接口；含升级后自动重装用户包）
 #   2026-12-26：thirdparty → 707bce2（fancontrol 2.3.0 多温度源 + Quartz 页面 + rpcd API；qmodem r6 FM350 全通道温度跳过未装配通道）
 #   2026-12-26：themes → 8e43a37（Vantage 1.4.1 上游同步）
-src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^83f84fb2b482cbc705d45f915bdfd642ffc65d1e
-src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^707bce2dfb8478fd990ce8e08c61b172d667b50b
-src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^8e43a379e982f958af31541e1e42a7d209b68372
+# 2026-12-27 发布窗口（v0.2.10）：quartz → ecb4792（主题登录页嵌套模态毛玻璃修复 + cascade.css v28；含 WP-10 tailscale_helper BackendState 收敛 r2）
+#   2026-12-27：thirdparty → a1a90e0（fancontrol 受控 fork 落地/sync-mirrors 启用；包内容同 707bce2）
+#   2026-12-27：themes → f3750b3（Vantage 1.4.1 后上游未发布增量：代理套件/Support summary/Network path/翻译等）
+src-git quartz https://github.com/quartzwrt/QuartzWrt-Packages.git^ecb4792408132a903203e1fd09ef7cc4c1db7cf8
+src-git thirdparty https://github.com/quartzwrt/QuartzWrt-ThirdParty.git^a1a90e0c18a68f73b9e0baae8a6d2c7ba54e40b6
+src-git themes https://github.com/quartzwrt/QuartzWrt-Themes.git^f3750b305d6c0291fb9a8eefd03f00edf40e804a
